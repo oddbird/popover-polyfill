@@ -12,6 +12,7 @@
 - 🐛 BUGFIX: Opening an auto popover from a button inside another open popover
   no longer closes that popover when the new one is not nested in it --
   [#305](https://github.com/oddbird/popover-polyfill/pull/305)
+- 🐛 BUGFIX: Focus behavior follows the spec more closely, and focus stays on the trigger in more cases when the `autofocus` attribute is not used. If a popover is a `<dialog>`, focus will move to the first focusable element, or the `<dialog>` itself if there are no focusable elements. Focus will only move into non-`<dialog>` popovers if the `autofocus` attribute is present, and otherwise stay on the trigger.
 
 ## 0.7.3: 2026-10-01
 
