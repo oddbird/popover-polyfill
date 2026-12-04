@@ -98,7 +98,9 @@ performance and robustness.
 
 ## Usage
 
-After installation the polyfill will automatically add the correct methods and
+Apply the polyfill as early as possible in the page's lifecycle, before
+component libraries or any other code that uses the Popover API. After
+installation the polyfill will automatically add the correct methods and
 attributes to the HTMLElement class.
 
 ## Configuration
@@ -124,7 +126,7 @@ an argument.
 ```js
 <script type="module">
   if (!("popover" in HTMLElement.prototype)) {
-    const { apply } = await import("https://cdn.jsdelivr.net/npm/@oddbird/popover-polyfill@latest");
+    const { apply } = await import("https://cdn.jsdelivr.net/npm/@oddbird/popover-polyfill@latest/dist/popover-fn.js");
 
     apply({
       layerName: 'my-popover-polyfill-layer-name',
@@ -287,6 +289,8 @@ boolean, source: HTMLElement}` syntax, both `showPopover()` and
     z-index: 1;
   }
   ```
+
+- If a script sets `popover`, `popoverTargetElement`, or `popoverTargetAction` via the IDL before the polyfill runs, the polyfill will not detect them or be able to override them.
 
 ## Contributing
 
