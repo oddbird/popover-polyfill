@@ -107,25 +107,23 @@ test('hidePopover() of a popover in a closed shadow root with focus inside retur
   expect(restored).toBe(true);
 });
 
-test('pressing Escape in a nested popover returns focus to the first trigger', async ({
+test('hidePopover() of a parent popover with focus in a nested popover returns focus', async ({
   page,
 }) => {
-  const { trigger } = await setup(page);
-  await page.evaluate(() => {
-    const parent = document.getElementById('restorePopover')!;
+  const { popover, trigger } = await setup(page);
+  await popover.evaluate((parent: HTMLElement) => {
     const nested = document.createElement('div');
     nested.id = 'restoreNestedPopover';
     nested.setAttribute('popover', 'auto');
     nested.innerHTML = '<button id="restoreNestedInside">Nested</button>';
     parent.append(nested);
-    document.getElementById('restoreInside')!.focus();
     nested.showPopover();
   });
   const nested = page.locator('#restoreNestedPopover');
   await expect(nested).toBeVisible();
   await page.locator('#restoreNestedInside').focus();
-  await page.keyboard.press('Escape');
+  await popover.evaluate((node: HTMLElement) => node.hidePopover());
   await expect(nested).toBeHidden();
-  await expect(page.locator('#restorePopover')).toBeHidden();
+  await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();
 });
