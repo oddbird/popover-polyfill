@@ -1,1 +1,2 @@
-v26
+v24
+# Playwright 1.33.0 hangs on Node 26
