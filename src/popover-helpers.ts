@@ -340,6 +340,36 @@ function hasSequentiallyFocusableContent(popover: HTMLElement): boolean {
   return false;
 }
 
+// Orders popovers so each comes after any popover that contains it or its
+// invoker. Moving the outer popover's contents then carries the inner
+// popover's contents along, and moving the inner popover afterwards puts them
+// after its own invoker. Neither DOM order nor the order the popovers opened
+// is enough on its own: an inner popover can be outside the outer one in the
+// DOM, and a manual outer popover can be reopened after the inner one.
+function orderPopoversForTabbing(popovers: HTMLElement[]): HTMLElement[] {
+  const ordered = new Set<HTMLElement>();
+  const visiting = new Set<HTMLElement>();
+  const visit = (popover: HTMLElement) => {
+    // `visiting` guards against cycles, e.g. two popovers that each contain
+    // the other's invoker.
+    if (ordered.has(popover) || visiting.has(popover)) return;
+    visiting.add(popover);
+    const invoker = popoverInvoker.get(popover)!;
+    for (const other of popovers) {
+      if (
+        other !== popover &&
+        (other.contains(popover) || other.contains(invoker))
+      ) {
+        visit(other);
+      }
+    }
+    visiting.delete(popover);
+    ordered.add(popover);
+  };
+  popovers.forEach(visit);
+  return [...ordered];
+}
+
 // In the spec, a showing popover's contents follow its invoker in the
 // sequential focus navigation order, wherever the popover is in the DOM. The
 // polyfill can't change the browser's order, so this compares the order the
@@ -380,12 +410,7 @@ export function handleTabNavigation(event: KeyboardEvent) {
   if (!domOrder.includes(focused)) return;
 
   let popoverOrder = [...domOrder];
-  // Tree order, so a popover nested in another popover's DOM is moved after
-  // the outer one, and ends up after its own invoker.
-  invokedPopovers.sort((a, b) =>
-    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-  );
-  for (const popover of invokedPopovers) {
+  for (const popover of orderPopoversForTabbing(invokedPopovers)) {
     const invoker = popoverInvoker.get(popover)!;
     // If the invoker isn't in the tab order (e.g. tabindex="-1"), leave the
     // popover's contents in DOM order. The spec removes them from the tab

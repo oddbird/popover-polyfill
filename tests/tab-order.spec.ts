@@ -149,6 +149,89 @@ test('nested popover contents follow the nested trigger', async ({ page }) => {
   ]);
 });
 
+// The inner popover is before the outer one in the DOM, so DOM order would
+// move it before the outer popover's contents.
+const innerBeforeOuterHTML = `
+  <div id="innerPopover" popover="manual">
+    <button id="innerItem">Inner item</button>
+  </div>
+  <div id="tabPopover" popover="manual">
+    <button id="item1">Item 1</button>
+    <button id="innerTrigger" popovertarget="innerPopover">Open inner</button>
+  </div>
+  <button id="trigger" popovertarget="tabPopover">Open</button>
+  <button id="afterTrigger">After trigger</button>
+`;
+
+test('nested popover contents follow the nested trigger when the nested popover is first in the DOM', async ({
+  page,
+}) => {
+  await createFixture(page, innerBeforeOuterHTML);
+  await page.click('#trigger');
+  await page.click('#innerTrigger');
+  await expectTabSequence(page, 'trigger', 'Tab', [
+    'item1',
+    'innerTrigger',
+    'innerItem',
+    'afterTrigger',
+  ]);
+  await expectTabSequence(page, 'afterTrigger', 'Shift+Tab', [
+    'innerItem',
+    'innerTrigger',
+    'item1',
+    'trigger',
+  ]);
+});
+
+test('nested popover contents follow the nested trigger after the outer popover is reopened', async ({
+  page,
+}) => {
+  await createFixture(page, innerBeforeOuterHTML);
+  await page.click('#trigger');
+  await page.click('#innerTrigger');
+  // Close and reopen the outer popover, leaving the inner one open, so the
+  // outer popover is now the last one opened.
+  await page.click('#trigger');
+  await page.click('#trigger');
+  await expect(page.locator('#tabPopover')).toBeVisible();
+  await expect(page.locator('#innerPopover')).toBeVisible();
+  await expectTabSequence(page, 'trigger', 'Tab', [
+    'item1',
+    'innerTrigger',
+    'innerItem',
+    'afterTrigger',
+  ]);
+});
+
+test('a popover inside another popover in the DOM follows its own trigger', async ({
+  page,
+}) => {
+  await createFixture(
+    page,
+    `
+    <div id="tabPopover" popover="manual">
+      <button id="item1">Item 1</button>
+      <div id="innerPopover" popover="manual">
+        <button id="innerItem">Inner item</button>
+      </div>
+    </div>
+    <button id="innerTrigger" popovertarget="innerPopover">Open inner</button>
+    <button id="trigger" popovertarget="tabPopover">Open</button>
+    <button id="afterTrigger">After trigger</button>
+  `,
+  );
+  // Open the inner popover first. It isn't rendered until the outer one is
+  // open too.
+  await page.click('#innerTrigger');
+  await page.click('#trigger');
+  await expectTabSequence(page, 'innerTrigger', 'Tab', [
+    'innerItem',
+    'trigger',
+    'item1',
+    'afterTrigger',
+  ]);
+});
+
 test('Tab skips a closed popover nested inside the open popover', async ({
   page,
 }) => {
