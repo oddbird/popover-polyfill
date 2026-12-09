@@ -405,7 +405,10 @@ export function handleTabNavigation(event: KeyboardEvent) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
   while (walker.nextNode()) {
     const element = walker.currentNode;
-    if (isTabbable(element)) domOrder.push(element);
+    if (!isTabbable(element)) continue;
+    // If an element has a positive tabindex, use the browser's default.
+    if (element.tabIndex > 0) return;
+    domOrder.push(element);
   }
   if (!domOrder.includes(focused)) return;
 

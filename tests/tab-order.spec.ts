@@ -95,6 +95,35 @@ test('Tab from the trigger goes to the next element when the popover has nothing
   await expectTabSequence(page, 'trigger', 'Tab', ['afterTrigger']);
 });
 
+test('uses the browser default when the page has a positive tabindex', async ({
+  page,
+}) => {
+  await createFixture(
+    page,
+    fixtureHTML.replace(
+      '<button id="start">',
+      '<button id="positive" tabindex="1">Positive</button><button id="start">',
+    ),
+  );
+  await page.click('#trigger');
+  await expectTabSequence(page, 'trigger', 'Tab', ['afterTrigger']);
+  await expectTabSequence(page, 'afterTrigger', 'Shift+Tab', ['trigger']);
+});
+
+test('ignores a positive tabindex on an element that is not rendered', async ({
+  page,
+}) => {
+  await createFixture(
+    page,
+    fixtureHTML.replace(
+      '<button id="start">',
+      '<button id="positive" tabindex="1" hidden>Positive</button><button id="start">',
+    ),
+  );
+  await page.click('#trigger');
+  await expectTabSequence(page, 'trigger', 'Tab', ['item1']);
+});
+
 test('popover opened with showPopover() keeps DOM order', async ({ page }) => {
   await createFixture(page);
   await page
