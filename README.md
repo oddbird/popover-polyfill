@@ -98,10 +98,15 @@ performance and robustness.
 
 ## Usage
 
-Apply the polyfill as early as possible in the page's lifecycle, before
-component libraries or any other code that uses the Popover API. After
-installation the polyfill will automatically add the correct methods and
-attributes to the HTMLElement class.
+After installation the polyfill will automatically add the correct methods and
+properties to `HTMLElement`, `HTMLButtonElement`, and `HTMLInputElement`.
+
+Most examples in this README load the polyfill late, with `defer`, as a module,
+or with a dynamic `import()`. This works for popovers that use HTML attributes.
+Some scripts set popover properties or call popover methods as soon as they run
+(e.g. component libraries). The polyfill must run before these scripts. To do
+this, import the polyfill before them in your bundle, or load
+`popover.iife.min.js` with a plain `<script>` tag before them.
 
 ## Configuration
 
@@ -290,7 +295,10 @@ boolean, source: HTMLElement}` syntax, both `showPopover()` and
   }
   ```
 
-- If a script sets `popover`, `popoverTargetElement`, or `popoverTargetAction` via the IDL before the polyfill runs, the polyfill will not detect them or be able to override them.
+- If a script sets the `popover`, `popoverTargetElement`, or
+  `popoverTargetAction` property (for example, `el.popover = 'auto'`) before
+  the polyfill runs, the polyfill will not work for that element. To avoid
+  this, load the polyfill first (see [Usage](#usage)).
 
 ## Contributing
 
