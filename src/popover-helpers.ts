@@ -314,17 +314,35 @@ function popoverFocusingSteps(subject: HTMLElement): void {
 
 // Skips elements the browser skips when tabbing, such as those inside a closed
 // popover.
+// Also skips `visibility: hidden` elements, which can't be focused.
 function isRendered(element: HTMLElement): boolean {
+  if ('checkVisibility' in HTMLElement.prototype) {
+    return element.checkVisibility({
+      visibilityProperty: true,
+      // Older browsers support only the `checkVisibilityCSS` name.
+      checkVisibilityCSS: true,
+    });
+  }
   // checkVisibility() is missing in some browsers that need the polyfill
   // (e.g. Safari before 17.4).
-  return element.checkVisibility?.() ?? element.getClientRects().length > 0;
+  return (
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === 'visible'
+  );
+}
+
+// Inert elements can't be focused. Where `inert` isn't supported, the
+// attribute does nothing, so it's ignored.
+function isInert(element: HTMLElement): boolean {
+  return 'inert' in element && element.closest('[inert]') !== null;
 }
 
 function isTabbable(element: Node): element is HTMLElement {
   return (
     element instanceof HTMLElement &&
     isSequentiallyFocusable(element) &&
-    isRendered(element)
+    isRendered(element) &&
+    !isInert(element)
   );
 }
 
@@ -432,8 +450,10 @@ export function handleTabNavigation(event: KeyboardEvent) {
   // When `expected` is undefined, focus should leave the page, which script
   // can't do, so the browser's default is used.
   if (!expected || expected === browserDefault) return;
-  event.preventDefault();
   expected.focus();
+  // If `expected` can't take focus after all, the browser's default is used,
+  // rather than leaving focus where it is.
+  if (root.activeElement === expected) event.preventDefault();
 }
 
 const previouslyFocusedElements = new WeakMap<HTMLElement, HTMLElement>();

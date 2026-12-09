@@ -95,6 +95,39 @@ test('Tab from the trigger goes to the next element when the popover has nothing
   await expectTabSequence(page, 'trigger', 'Tab', ['afterTrigger']);
 });
 
+test('Tab skips a popover item with visibility: hidden', async ({ page }) => {
+  await createFixture(
+    page,
+    fixtureHTML.replace(
+      '<button id="item1">',
+      '<button id="item1" style="visibility: hidden">',
+    ),
+  );
+  await page.click('#trigger');
+  await expectTabSequence(page, 'trigger', 'Tab', ['item2', 'afterTrigger']);
+});
+
+test('Tab skips an inert popover item', async ({ page }) => {
+  await createFixture(
+    page,
+    fixtureHTML.replace('<button id="item1">', '<button id="item1" inert>'),
+  );
+  await page.click('#trigger');
+  await expectTabSequence(page, 'trigger', 'Tab', ['item2', 'afterTrigger']);
+});
+
+test('uses the browser default when the next element does not take focus', async ({
+  page,
+}) => {
+  await createFixture(page);
+  await page.click('#trigger');
+  await page.evaluate(() => {
+    // Simulates an element that does not take focus.
+    document.getElementById('item1')!.focus = () => undefined;
+  });
+  await expectTabSequence(page, 'trigger', 'Tab', ['afterTrigger']);
+});
+
 test('uses the browser default when the page has a positive tabindex', async ({
   page,
 }) => {
