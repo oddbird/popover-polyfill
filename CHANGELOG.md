@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 🐛 BUGFIX: Patch `DocumentFragment.prototype.querySelector`.
 - 🐛 BUGFIX: `require('@oddbird/popover-polyfill/fn')` loads the CommonJS
   build instead of throwing an error --
   [#300](https://github.com/oddbird/popover-polyfill/pull/300)
@@ -11,6 +12,9 @@
 - 🐛 BUGFIX: Hiding a popover only moves focus back to the previously focused
   element if focus is inside the popover, matching the spec --
   [#298](https://github.com/oddbird/popover-polyfill/issues/298)
+- 🐛 BUGFIX: Opening an auto popover from a button inside another open popover
+  no longer closes that popover when the new one is not nested in it --
+  [#305](https://github.com/oddbird/popover-polyfill/pull/305)
 
 ## 0.7.3: 2026-10-01
 
