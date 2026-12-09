@@ -1,11 +1,11 @@
 import { ToggleEvent } from './events.js';
 import {
   getRootNode,
-  hideAllPopoversUntil,
   hidePopover,
   lightDismissOpenPopovers,
   popoverTargetAttributeActivationBehavior,
   showPopover,
+  topmostAutoOrHintPopover,
   visibilityState,
 } from './popover-helpers.js';
 import type {
@@ -403,7 +403,10 @@ export function apply(opts?: PopoverPolyfillOptions) {
     ) {
       // target evaluates to "document" in JSDOM, causing ownerDocument to be undefined
       const owner = target.ownerDocument || target;
-      hideAllPopoversUntil(owner, true, true);
+      const popover = topmostAutoOrHintPopover(owner);
+      if (popover) {
+        hidePopover(popover, true, true);
+      }
     }
   };
 

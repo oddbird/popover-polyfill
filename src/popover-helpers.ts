@@ -96,7 +96,9 @@ function topMostClickedPopover(target: HTMLElement) {
 }
 
 // https://html.spec.whatwg.org/#topmost-auto-popover
-function topmostAutoOrHintPopover(document: Document): HTMLElement | null {
+export function topmostAutoOrHintPopover(
+  document: Document,
+): HTMLElement | null {
   let topmostPopover: HTMLElement;
   const hintPopovers = hintPopoverList.get(document) || new Set();
   const autoPopovers = autoPopoverList.get(document) || new Set();
