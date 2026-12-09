@@ -39,6 +39,12 @@
       "enabled": false
     },
     {
+      "description": "The Test job stays on ubuntu-22.04 because the pinned @playwright/test version can only install its browser dependencies there",
+      "matchDatasources": ["github-runners"],
+      "matchDepNames": ["ubuntu"],
+      "enabled": false
+    },
+    {
       "description": "Stay on TypeScript 6 until the 7.x rewrite is compatible",
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
