@@ -320,6 +320,26 @@ function isRendered(element: HTMLElement): boolean {
   return element.checkVisibility?.() ?? element.getClientRects().length > 0;
 }
 
+function isTabbable(element: Node): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    isSequentiallyFocusable(element) &&
+    isRendered(element)
+  );
+}
+
+function hasSequentiallyFocusableContent(popover: HTMLElement): boolean {
+  const walker = popover.ownerDocument.createTreeWalker(
+    popover,
+    NodeFilter.SHOW_ELEMENT,
+  );
+  // The walker starts on the popover itself, which may be focusable.
+  do {
+    if (isTabbable(walker.currentNode)) return true;
+  } while (walker.nextNode());
+  return false;
+}
+
 // In the spec, a showing popover's contents follow its invoker in the
 // sequential focus navigation order, wherever the popover is in the DOM. The
 // polyfill can't change the browser's order, so this compares the order the
@@ -342,8 +362,10 @@ export function handleTabNavigation(event: KeyboardEvent) {
   const focused = event.composedPath()[0];
   if (!(focused instanceof HTMLElement)) return;
   const document = focused.ownerDocument;
+  // A popover with nothing focusable inside doesn't change the order.
   const invokedPopovers = [...(topLayerElements.get(document) || [])].filter(
-    (popover) => popoverInvoker.has(popover),
+    (popover) =>
+      popoverInvoker.has(popover) && hasSequentiallyFocusableContent(popover),
   );
   if (!invokedPopovers.length) return;
   const root = getRootNode(focused);
@@ -353,13 +375,7 @@ export function handleTabNavigation(event: KeyboardEvent) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
   while (walker.nextNode()) {
     const element = walker.currentNode;
-    if (
-      element instanceof HTMLElement &&
-      isSequentiallyFocusable(element) &&
-      isRendered(element)
-    ) {
-      domOrder.push(element);
-    }
+    if (isTabbable(element)) domOrder.push(element);
   }
   if (!domOrder.includes(focused)) return;
 
