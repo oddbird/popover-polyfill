@@ -166,6 +166,15 @@ export function injectStyles(root: Document | ShadowRoot, layerName?: string) {
   }
 }
 
+// Native browsers throw a `TypeError` if `source` is not an `HTMLElement`. The
+// polyfill ignores the value instead.
+function getSource(
+  options?: PopoverShowPopoverOptions | null,
+): HTMLElement | null {
+  const source = options?.source;
+  return source instanceof HTMLElement ? source : null;
+}
+
 export function apply(opts?: PopoverPolyfillOptions) {
   if (typeof window === 'undefined') return;
   const layerName = opts?.layerName;
@@ -219,9 +228,8 @@ export function apply(opts?: PopoverPolyfillOptions) {
       enumerable: true,
       configurable: true,
       writable: true,
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       value(options: PopoverShowPopoverOptions = {}) {
-        showPopover(this);
+        showPopover(this, getSource(options));
       },
     },
 
@@ -254,7 +262,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         ) {
           hidePopover(this, true, true);
         } else if (options.force === undefined || options.force === true) {
-          showPopover(this);
+          showPopover(this, getSource(options));
         }
         return visibilityState.get(this) === 'showing';
       },
