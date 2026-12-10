@@ -464,7 +464,7 @@ export function hidePopover(
     // popover's own root keeps this working inside (closed) shadow roots.
     const root = getRootNode(element) as Document | ShadowRoot;
     if (focusPreviousElement && element.contains(root.activeElement)) {
-      previouslyFocusedElement.focus();
+      previouslyFocusedElement.focus({ preventScroll: true });
     }
   }
 }
