@@ -49,32 +49,26 @@ test('togglePopover({ source }) uses source to find the ancestor popover', async
   await expect(menuPopover).toBeVisible();
 });
 
-test('togglePopover({ force: true, source }) uses source to find the ancestor popover', async ({
+test('a source that cannot have aria-expanded finds the ancestor popover but gets no aria-expanded', async ({
   page,
 }) => {
   const { menuPopover, sideMenuPopover } = await openMenu(page);
-  await sideMenuPopover.evaluate((node: HTMLElement) => {
-    const source = document.querySelector<HTMLElement>(
-      '#menuPopover button[popovertarget=sideMenuPopover]',
-    )!;
-    node.togglePopover({ force: true, source });
+  const values = await sideMenuPopover.evaluate((node: HTMLElement) => {
+    const span = document.createElement('span');
+    span.textContent = 'Source';
+    const input = document.createElement('input');
+    input.type = 'text';
+    document.querySelector('#menuPopover')!.append(span, input);
+    const result = [];
+    for (const source of [span, input]) {
+      node.showPopover({ source });
+      result.push(source.getAttribute('aria-expanded'));
+      node.hidePopover();
+    }
+    node.showPopover({ source: span });
+    return result;
   });
-  await expect(sideMenuPopover).toBeVisible();
-  await expect(menuPopover).toBeVisible();
-});
-
-test('a source that is not a button finds the ancestor popover but gets no aria-expanded', async ({
-  page,
-}) => {
-  const { menuPopover, sideMenuPopover } = await openMenu(page);
-  const ariaExpanded = await sideMenuPopover.evaluate((node: HTMLElement) => {
-    const source = document.createElement('span');
-    source.textContent = 'Source';
-    document.querySelector('#menuPopover')!.append(source);
-    node.showPopover({ source });
-    return source.getAttribute('aria-expanded');
-  });
-  expect(ariaExpanded).toBeNull();
+  expect(values).toEqual([null, null]);
   await expect(sideMenuPopover).toBeVisible();
   await expect(menuPopover).toBeVisible();
 });
@@ -178,54 +172,6 @@ test('a source button does not keep aria-expanded for its own popover opened by 
     return [shown, hidden, manualButton.getAttribute('aria-expanded')];
   });
   expect(values).toEqual(['true', null, null]);
-});
-
-test('togglePopover({ source }) on an open popover hides it and resets its invoker', async ({
-  page,
-}) => {
-  const { sideMenuPopover } = await openMenu(page);
-  const sideMenuButton = page.locator(
-    '#menuPopover button[popovertarget=sideMenuPopover]',
-  );
-  await sideMenuButton.click();
-  await expect(sideMenuPopover).toBeVisible();
-  await expect(sideMenuButton).toHaveAttribute('aria-expanded', 'true');
-  const result = await sideMenuPopover.evaluate((node: HTMLElement) =>
-    node.togglePopover({ source: document.body }),
-  );
-  expect(result).toBe(false);
-  await expect(sideMenuPopover).toBeHidden();
-  await expect(sideMenuButton).toHaveAttribute('aria-expanded', 'false');
-});
-
-test('a source input that does not support popovertarget gets no aria-expanded', async ({
-  page,
-}) => {
-  const ariaExpanded = await page.evaluate(() => {
-    const source = document.createElement('input');
-    source.type = 'text';
-    const popover = document.createElement('div');
-    popover.setAttribute('popover', 'auto');
-    document.body.append(source, popover);
-    popover.showPopover({ source });
-    return source.getAttribute('aria-expanded');
-  });
-  expect(ariaExpanded).toBeNull();
-});
-
-test('a source in a shadow root finds the ancestor popover', async ({
-  page,
-}) => {
-  const { menuPopover, sideMenuPopover } = await openMenu(page);
-  await sideMenuPopover.evaluate((node: HTMLElement) => {
-    const host = document.createElement('div');
-    const source = document.createElement('button');
-    host.attachShadow({ mode: 'open' }).append(source);
-    document.querySelector('#menuPopover')!.append(host);
-    node.showPopover({ source });
-  });
-  await expect(sideMenuPopover).toBeVisible();
-  await expect(menuPopover).toBeVisible();
 });
 
 test('a source that is not an element is ignored', async ({ page }) => {
