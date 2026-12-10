@@ -127,3 +127,51 @@ test('hidePopover() of a parent popover with focus in a nested popover returns f
   await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+async function setupScroll(page: Page) {
+  const triggerScrollY = await page.evaluate(() => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '300vh';
+    const trigger = document.createElement('button');
+    trigger.id = 'scrollTrigger';
+    const popover = document.createElement('div');
+    popover.id = 'scrollPopover';
+    popover.setAttribute('popover', 'auto');
+    const inside = document.createElement('button');
+    popover.append(inside);
+    document.body.append(spacer, trigger, popover);
+    trigger.focus();
+    // Focusing the trigger must scroll the page, or the test proves nothing.
+    const scrollY = window.scrollY;
+    popover.showPopover();
+    inside.focus();
+    window.scrollTo(0, 0);
+    return scrollY;
+  });
+  expect(triggerScrollY).toBeGreaterThan(0);
+}
+
+async function scrollResult(page: Page) {
+  return page.evaluate(() => ({
+    focused: document.activeElement?.id === 'scrollTrigger',
+    scrollY: window.scrollY,
+  }));
+}
+
+test('hidePopover() returning focus does not scroll the page', async ({
+  page,
+}) => {
+  await setupScroll(page);
+  await page
+    .locator('#scrollPopover')
+    .evaluate((node: HTMLElement) => node.hidePopover());
+  expect(await scrollResult(page)).toEqual({ focused: true, scrollY: 0 });
+});
+
+test('pressing Escape returning focus does not scroll the page', async ({
+  page,
+}) => {
+  await setupScroll(page);
+  await page.keyboard.press('Escape');
+  expect(await scrollResult(page)).toEqual({ focused: true, scrollY: 0 });
+});
