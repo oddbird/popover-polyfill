@@ -15,10 +15,7 @@ function getPopoverVisibilityState(popover: HTMLElement): 'hidden' | 'showing' {
   return visibilityState.get(popover) || 'hidden';
 }
 
-const popoverInvoker = new WeakMap<
-  HTMLElement,
-  HTMLButtonElement | HTMLInputElement
->();
+const popoverInvoker = new WeakMap<HTMLElement, HTMLElement>();
 
 function lastSetElement(set: Set<HTMLElement>) {
   return [...set].pop() as HTMLElement;
@@ -303,7 +300,7 @@ const previouslyFocusedElements = new WeakMap<HTMLElement, HTMLElement>();
 // https://html.spec.whatwg.org/#show-popover
 export function showPopover(
   element: HTMLElement,
-  invoker: HTMLButtonElement | HTMLInputElement | null = null,
+  invoker: HTMLElement | null = null,
 ) {
   if (!checkPopoverValidity(element, false)) {
     return;
@@ -408,7 +405,7 @@ export function showPopover(
     // Safeguard only: `hidePopover` already removed any earlier entry.
     popoverInvoker.delete(element);
   }
-  setInvokerAriaExpanded(invoker, true);
+  setInvokerAriaExpanded(invoker, element, true);
   popoverFocusingSteps(element);
   if (
     shouldRestoreFocus &&
@@ -439,7 +436,7 @@ export function hidePopover(
   const autoList = autoPopoverList.get(document) || new Set();
   const autoPopoverListContainsElement =
     autoList.has(element) && lastSetElement(autoList) === element;
-  setInvokerAriaExpanded(popoverInvoker.get(element), false);
+  setInvokerAriaExpanded(popoverInvoker.get(element), element, false);
   popoverInvoker.delete(element);
   if (fireEvents) {
     element.dispatchEvent(
@@ -598,21 +595,49 @@ export function lightDismissOpenPopovers(event: Event) {
   }
 }
 
-const initialAriaExpandedValue = new WeakMap<
-  HTMLButtonElement | HTMLInputElement,
-  null | string
->();
+const initialAriaExpandedValue = new WeakMap<HTMLElement, null | string>();
+
+// Only buttons and inputs that support `popovertarget` get `aria-expanded`.
+// It is not valid on every role, so a `source` of another type gets none.
+function canHaveAriaExpanded(
+  el: HTMLElement | null | undefined,
+): el is HTMLButtonElement | HTMLInputElement {
+  if (el instanceof HTMLButtonElement) return true;
+  return (
+    el instanceof HTMLInputElement &&
+    ['button', 'submit', 'reset', 'image'].includes(el.type)
+  );
+}
 
 function setInvokerAriaExpanded(
-  el?: HTMLButtonElement | HTMLInputElement | null,
+  el: HTMLElement | null | undefined,
+  popover: HTMLElement,
   force = false,
 ) {
-  if (!el) return;
+  if (!canHaveAriaExpanded(el)) return;
   if (!initialAriaExpandedValue.has(el)) {
     initialAriaExpandedValue.set(el, el.getAttribute('aria-expanded'));
   }
-  const popover = el.popoverTargetElement;
-  if (popover instanceof HTMLElement && popover.popover === 'auto') {
+  const target = el.popoverTargetElement;
+  const isTarget = target === popover;
+  // A button can also be the `source` of another popover. While the button
+  // has its own `popovertarget` auto popover open, `aria-expanded` follows
+  // that popover.
+  if (
+    !isTarget &&
+    target instanceof HTMLElement &&
+    target.popover === 'auto' &&
+    getPopoverVisibilityState(target) === 'showing' &&
+    popoverInvoker.get(target) === el
+  ) {
+    return;
+  }
+  // A button keeps `aria-expanded="false"` after its own target closes. A
+  // button used only as a `source` gets its initial value back. In a rare
+  // case, a button that was both gets its initial value instead of "false":
+  // it is the `source` of popover A, opens its own target inside A, and then
+  // A closes.
+  if (popover.popover === 'auto' && (force || isTarget)) {
     el.setAttribute('aria-expanded', String(force));
   } else {
     const initialValue = initialAriaExpandedValue.get(el);
