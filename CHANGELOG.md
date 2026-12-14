@@ -15,6 +15,10 @@
 - 🐛 BUGFIX: Opening an auto popover from a button inside another open popover
   no longer closes that popover when the new one is not nested in it --
   [#305](https://github.com/oddbird/popover-polyfill/pull/305)
+- 🐛 BUGFIX: Moving focus back to the previously focused element after a
+  popover closes no longer scrolls the page. Safari 14 still scrolls, because
+  it does not support `preventScroll` --
+  [#312](https://github.com/oddbird/popover-polyfill/issues/312)
 
 ## 0.7.3: 2026-10-01
 
