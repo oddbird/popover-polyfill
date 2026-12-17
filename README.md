@@ -237,7 +237,11 @@ some caveats which will need accommodations:
   `window.POPOVER_POLYFILL_OPTIONS` (see [configuration](#configuration))
 
 - The `source` option of `showPopover()` and `togglePopover()` sets the
-  popover invoker, as a `popovertarget` button does. The polyfill has these
+  popover invoker, as a `popovertarget` button does. When a popover opens, the
+  `beforetoggle` and `toggle` events get the `source` element, or the
+  `popovertarget` button, as their `source` property. When a popover closes,
+  `source` is the `popovertarget` button that closed it, or null in all other
+  cases, such as `hidePopover()` or light dismiss. The polyfill has these
   limits:
   - `source` does not become the implicit anchor element for CSS anchor
     positioning.

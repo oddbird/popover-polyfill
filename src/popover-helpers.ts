@@ -35,7 +35,7 @@ export function popoverTargetAttributeActivationBehavior(
   }
   if (element.popoverTargetAction === 'hide' && visibility === 'hidden') return;
   if (visibility === 'showing') {
-    hidePopover(popover, true, true);
+    hidePopover(popover, true, true, element);
   } else if (checkPopoverValidity(popover, false)) {
     showPopover(popover, element);
   }
@@ -312,6 +312,7 @@ export function showPopover(
         cancelable: true,
         oldState: 'closed',
         newState: 'open',
+        source: invoker,
       }),
     )
   ) {
@@ -414,7 +415,7 @@ export function showPopover(
   ) {
     previouslyFocusedElements.set(element, originallyFocusedElement);
   }
-  queuePopoverToggleEventTask(element, 'closed', 'open');
+  queuePopoverToggleEventTask(element, 'closed', 'open', invoker);
 }
 
 // https://html.spec.whatwg.org/#hide-popover-algorithm
@@ -422,6 +423,7 @@ export function hidePopover(
   element: HTMLElement,
   focusPreviousElement = false,
   fireEvents = false,
+  source: HTMLElement | null = null,
 ) {
   if (!checkPopoverValidity(element, true)) {
     return;
@@ -443,6 +445,7 @@ export function hidePopover(
       new ToggleEvent('beforetoggle', {
         oldState: 'open',
         newState: 'closed',
+        source,
       }),
     );
     if (
@@ -461,7 +464,7 @@ export function hidePopover(
   element.classList.remove(':popover-open');
   visibilityState.set(element, 'hidden');
   if (fireEvents) {
-    queuePopoverToggleEventTask(element, 'open', 'closed');
+    queuePopoverToggleEventTask(element, 'open', 'closed', source);
   }
   const previouslyFocusedElement = previouslyFocusedElements.get(element);
   if (previouslyFocusedElement) {
