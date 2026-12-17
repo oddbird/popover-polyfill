@@ -15,6 +15,9 @@
 - 🐛 BUGFIX: Opening an auto popover from a button inside another open popover
   no longer closes that popover when the new one is not nested in it --
   [#305](https://github.com/oddbird/popover-polyfill/pull/305)
+- 🐛 BUGFIX: Calling `showPopover()` after a `beforetoggle` listener canceled a
+  show from a button no longer treats that button as the invoker --
+  [#318](https://github.com/oddbird/popover-polyfill/issues/318)
 
 ## 0.7.3: 2026-10-01
 
