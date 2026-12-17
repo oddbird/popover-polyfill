@@ -13,6 +13,8 @@ declare global {
     readonly newState: string;
     /** [MDN Reference](https://developer.mozilla.org/docs/Web/API/ToggleEvent/oldState) */
     readonly oldState: string;
+    /** [MDN Reference](https://developer.mozilla.org/docs/Web/API/ToggleEvent/source) */
+    readonly source: Element | null;
   }
 
   interface HTMLElement {

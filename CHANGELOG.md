@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- 🚀 NEW: Support the `source` option of `showPopover()` and
+  `togglePopover()`. The `source` element becomes the popover invoker, as a
+  `popovertarget` button does. The `beforetoggle` and `toggle` events have a
+  `source` property: the `source` element or the `popovertarget` button that
+  opened or closed the popover, or null --
+  [#330](https://github.com/oddbird/popover-polyfill/issues/330)
 - 🐛 BUGFIX: Patch `DocumentFragment.prototype.querySelector`.
 - 🐛 BUGFIX: `require('@oddbird/popover-polyfill/fn')` loads the CommonJS
   build instead of throwing an error --
