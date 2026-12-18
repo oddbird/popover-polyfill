@@ -98,6 +98,43 @@ test('pressing Escape dismisses auto popovers', async ({ page }) => {
   await expect(testPopover).toBeHidden();
 });
 
+test('pressing Escape dismisses one nested auto popover at a time', async ({
+  page,
+}) => {
+  const menu = page.locator('#menuPopover');
+  const submenu = page.locator('#nestedPopover');
+
+  await page.locator('button[popovertarget=menuPopover]').click();
+  await menu.locator('button[popovertarget=nestedPopover]').click();
+  await expect(submenu).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(submenu).toBeHidden();
+  await expect(menu).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
+test('pressing Escape dismisses a hint before the open auto popover', async ({
+  page,
+}) => {
+  const auto = page.locator('#autoPopover');
+  const hint = page.locator('#hintPopover');
+
+  await auto.evaluate((node) => node.showPopover());
+  await hint.evaluate((node) => node.showPopover());
+  await expect(auto).toBeVisible();
+  await expect(hint).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(hint).toBeHidden();
+  await expect(auto).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(auto).toBeHidden();
+});
+
 test('pressing Escape focused in popover dismisses auto popovers', async ({
   page,
 }) => {

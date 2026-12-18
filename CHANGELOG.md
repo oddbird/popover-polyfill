@@ -15,6 +15,9 @@
 - 🐛 BUGFIX: Opening an auto popover from a button inside another open popover
   no longer closes that popover when the new one is not nested in it --
   [#305](https://github.com/oddbird/popover-polyfill/pull/305)
+- 🐛 BUGFIX: Pressing Escape closes only the topmost open popover, instead of
+  every open popover in the stack --
+  [#321](https://github.com/oddbird/popover-polyfill/pull/321)
 
 ## 0.7.3: 2026-10-01
 
