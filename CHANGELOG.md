@@ -9,6 +9,7 @@
   the `<dialog>` itself if there are no focusable elements. Focus will only move
   into non-`<dialog>` popovers if the `autofocus` attribute is present, and
   otherwise stay on the trigger.
+  [#301](https://github.com/oddbird/popover-polyfill/pull/301)
 - 🐛 BUGFIX: `require('@oddbird/popover-polyfill/fn')` loads the CommonJS
   build instead of throwing an error --
   [#300](https://github.com/oddbird/popover-polyfill/pull/300)
