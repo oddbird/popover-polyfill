@@ -312,6 +312,150 @@ function popoverFocusingSteps(subject: HTMLElement): void {
   autofocusDelegate(subject)?.focus();
 }
 
+// Skips elements the browser skips when tabbing, such as those inside a closed
+// popover.
+// Also skips `visibility: hidden` elements, which can't be focused.
+function isRendered(element: HTMLElement): boolean {
+  if ('checkVisibility' in HTMLElement.prototype) {
+    return element.checkVisibility({
+      visibilityProperty: true,
+      // Older browsers support only the `checkVisibilityCSS` name.
+      checkVisibilityCSS: true,
+    });
+  }
+  // checkVisibility() is missing in some browsers that need the polyfill
+  // (e.g. Safari before 17.4).
+  return (
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === 'visible'
+  );
+}
+
+// Inert elements can't be focused. Where `inert` isn't supported, the
+// attribute does nothing, so it's ignored.
+function isInert(element: HTMLElement): boolean {
+  return 'inert' in element && element.closest('[inert]') !== null;
+}
+
+function isTabbable(element: Node): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    isSequentiallyFocusable(element) &&
+    isRendered(element) &&
+    !isInert(element)
+  );
+}
+
+function hasSequentiallyFocusableContent(popover: HTMLElement): boolean {
+  const walker = popover.ownerDocument.createTreeWalker(
+    popover,
+    NodeFilter.SHOW_ELEMENT,
+  );
+  // The walker starts on the popover itself, which may be focusable.
+  do {
+    if (isTabbable(walker.currentNode)) return true;
+  } while (walker.nextNode());
+  return false;
+}
+
+// Orders popovers so each comes after any popover that contains it or its
+// invoker. Moving the outer popover's contents then carries the inner
+// popover's contents along, and moving the inner popover afterwards puts them
+// after its own invoker. Neither DOM order nor the order the popovers opened
+// is enough on its own: an inner popover can be outside the outer one in the
+// DOM, and a manual outer popover can be reopened after the inner one.
+function orderPopoversForTabbing(popovers: HTMLElement[]): HTMLElement[] {
+  const ordered = new Set<HTMLElement>();
+  const visiting = new Set<HTMLElement>();
+  const visit = (popover: HTMLElement) => {
+    // `visiting` guards against cycles, e.g. two popovers that each contain
+    // the other's invoker.
+    if (ordered.has(popover) || visiting.has(popover)) return;
+    visiting.add(popover);
+    const invoker = popoverInvoker.get(popover)!;
+    for (const other of popovers) {
+      if (
+        other !== popover &&
+        (other.contains(popover) || other.contains(invoker))
+      ) {
+        visit(other);
+      }
+    }
+    visiting.delete(popover);
+    ordered.add(popover);
+  };
+  popovers.forEach(visit);
+  return [...ordered];
+}
+
+// In the spec, a showing popover's contents follow its invoker in the
+// sequential focus navigation order, wherever the popover is in the DOM. The
+// polyfill can't change the browser's order, so this compares the order the
+// browser will use (DOM order) with the order the spec describes, and moves
+// focus only when they disagree.
+//
+// This is an approximation: it ignores positive tabindex values, radio groups
+// and elements inside other shadow roots.
+// Spec: https://html.spec.whatwg.org/#flattened-tabindex-ordered-focus-navigation-scope
+export function handleTabNavigation(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.isComposing
+  ) {
+    return;
+  }
+  const focused = event.composedPath()[0];
+  if (!(focused instanceof HTMLElement)) return;
+  const document = focused.ownerDocument;
+  // A popover with nothing focusable inside doesn't change the order.
+  const invokedPopovers = [...(topLayerElements.get(document) || [])].filter(
+    (popover) =>
+      popoverInvoker.has(popover) && hasSequentiallyFocusableContent(popover),
+  );
+  if (!invokedPopovers.length) return;
+  const root = getRootNode(focused);
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return;
+
+  const domOrder: HTMLElement[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  while (walker.nextNode()) {
+    const element = walker.currentNode;
+    if (!isTabbable(element)) continue;
+    // If an element has a positive tabindex, use the browser's default.
+    if (element.tabIndex > 0) return;
+    domOrder.push(element);
+  }
+  if (!domOrder.includes(focused)) return;
+
+  let popoverOrder = [...domOrder];
+  for (const popover of orderPopoversForTabbing(invokedPopovers)) {
+    const invoker = popoverInvoker.get(popover)!;
+    // If the invoker isn't in the tab order (e.g. tabindex="-1"), leave the
+    // popover's contents in DOM order. The spec removes them from the tab
+    // order instead.
+    if (popover.contains(invoker) || !popoverOrder.includes(invoker)) {
+      continue;
+    }
+    const contents = popoverOrder.filter((el) => popover.contains(el));
+    popoverOrder = popoverOrder.filter((el) => !popover.contains(el));
+    popoverOrder.splice(popoverOrder.indexOf(invoker) + 1, 0, ...contents);
+  }
+
+  const step = event.shiftKey ? -1 : 1;
+  const expected = popoverOrder[popoverOrder.indexOf(focused) + step];
+  const browserDefault = domOrder[domOrder.indexOf(focused) + step];
+  // When `expected` is undefined, focus should leave the page, which script
+  // can't do, so the browser's default is used.
+  if (!expected || expected === browserDefault) return;
+  expected.focus();
+  // If `expected` can't take focus after all, the browser's default is used,
+  // rather than leaving focus where it is.
+  if (root.activeElement === expected) event.preventDefault();
+}
+
 const previouslyFocusedElements = new WeakMap<HTMLElement, HTMLElement>();
 
 // https://html.spec.whatwg.org/#show-popover
