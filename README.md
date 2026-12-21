@@ -228,6 +228,26 @@ some caveats which will need accommodations:
     }
     ```
 
+- A native `popover` closes at once when it is removed from the document or
+  when its `popover` attribute changes state. The polyfill uses a
+  `MutationObserver` to find these changes, so it closes the popover at the
+  next microtask instead. Popover methods and `:popover-open` selector queries
+  (`matches`, `closest`, `querySelector`, `querySelectorAll`) process pending
+  changes first, so they give the native result in the same task. Layout and
+  style reads, such as `offsetHeight` or `getComputedStyle()`, still see the
+  popover as open until the microtask runs.
+  - The polyfill does not see changes inside a shadow root that it did not
+    observe: a declarative shadow root (unless a custom element calls
+    `attachInternals`), or a shadow root that was attached
+    before the polyfill loaded. An open popover removed from inside such a root
+    can stay open. Call `hidePopover()` on it before you remove it.
+
+- The polyfill only applies to the window that loads it. To use polyfilled
+  popovers inside an iframe, load the polyfill in the iframe too. In Firefox,
+  an element that moves into an iframe's document uses the iframe's prototypes,
+  so it loses the polyfilled `popover` property and methods from the parent
+  window.
+
 - When supported, the polyfill creates a cascade layer named `popover-polyfill`.
   If your styles are not in layers then this should have no impact. If your
   styles do use layers, you'll need to ensure the polyfill layer is declared

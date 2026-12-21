@@ -18,6 +18,11 @@
 - 🐛 BUGFIX: Pressing Escape closes only the topmost open popover, instead of
   every open popover in the stack --
   [#321](https://github.com/oddbird/popover-polyfill/pull/321)
+- 🐛 BUGFIX: An open popover hides when it is removed from the document or
+  when its `popover` attribute changes state. The page no longer freezes when
+  another popover opens after the `popover` attribute is removed from an open
+  popover, or when a popover is shown inside a same-origin iframe --
+  [#345](https://github.com/oddbird/popover-polyfill/pull/345)
 
 ## 0.7.3: 2026-10-01
 
