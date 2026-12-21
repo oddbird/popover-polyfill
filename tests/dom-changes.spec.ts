@@ -480,3 +480,137 @@ test('a dropped popover resets its invoker', async ({ page }) => {
   test.skip(result === 'native', 'polyfill only');
   expect(result).toEqual(['true', 'false']);
 });
+
+test('an invoker set by element reference works after its popover is re-added', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const p = window.mk('auto');
+    const button = document.createElement('button');
+    button.popoverTargetElement = p.el;
+    document.body.append(button);
+    button.click();
+    await window.tick();
+    p.el.remove();
+    await window.tick();
+    document.body.append(p.el);
+    button.click();
+    await window.tick();
+    return {
+      linked: button.popoverTargetElement === p.el,
+      open: p.el.matches(':popover-open'),
+    };
+  });
+  expect(result).toEqual({ linked: true, open: true });
+});
+
+test('a popover removed in another popover’s beforetoggle listener closes without events', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const a1 = window.mk('auto');
+    const a2 = window.mk('auto', a1.el);
+    const b = window.mk('auto', a1.el);
+    await window.openAll(a1, a2);
+    b.el.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'open') a2.el.remove();
+    });
+    b.el.showPopover();
+    await window.tick();
+    return {
+      open: [a1, a2, b].map((p) => p.el.matches(':popover-open')),
+      a2Log: a2.log,
+    };
+  });
+  expect(result).toEqual({ open: [true, false, true], a2Log: [] });
+});
+
+test('a nested popover that cannot be hidden does not freeze a sibling show', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const a = window.mk('auto');
+    const dialog = document.createElement('dialog');
+    dialog.popover = 'auto';
+    a.el.append(dialog);
+    const b = window.mk('auto', a.el);
+    await window.openAll(a);
+    dialog.showPopover();
+    dialog.setAttribute('open', '');
+    b.el.showPopover();
+    await window.tick();
+    return [a.el, dialog, b.el].map((el) => el.matches(':popover-open'));
+  });
+  expect(result).toEqual([true, false, true]);
+});
+
+test('a hint popover that cannot be hidden does not freeze an auto show', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const dialog = document.createElement('dialog');
+    dialog.popover = 'hint';
+    document.body.append(dialog);
+    const b = window.mk('auto');
+    dialog.showPopover();
+    dialog.setAttribute('open', '');
+    b.el.showPopover();
+    await window.tick();
+    return [dialog, b.el].map((el) => el.matches(':popover-open'));
+  });
+  expect(result).toEqual([false, true]);
+});
+
+test('popover moved into another document closes the stack above it', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const a = window.mk('auto');
+    const b = window.mk('auto');
+    const button = document.createElement('button');
+    button.popoverTargetElement = b.el;
+    a.el.append(button);
+    await window.openAll(a);
+    button.click();
+    await window.tick();
+    document.implementation.createHTMLDocument('other').body.append(a.el);
+    await window.tick();
+    return b.el.matches(':popover-open');
+  });
+  expect(result).toBe(false);
+});
+
+test('removed dialog popover with the open attribute closes', async ({
+  page,
+}) => {
+  const open = await page.evaluate(async () => {
+    const dialog = document.createElement('dialog');
+    dialog.popover = 'auto';
+    document.body.append(dialog);
+    dialog.showPopover();
+    dialog.setAttribute('open', '');
+    dialog.remove();
+    await window.tick();
+    return dialog.matches(':popover-open');
+  });
+  expect(open).toBe(false);
+});
+
+for (const opened of [false, true]) {
+  test(`popover ${opened ? 'moved open into' : 'inside'} a same-origin iframe can be shown`, async ({
+    page,
+  }) => {
+    const result = await page.evaluate(async (opened) => {
+      const iframe = document.createElement('iframe');
+      document.body.append(iframe);
+      const p = window.mk('auto');
+      if (opened) await window.openAll(p);
+      iframe.contentDocument!.body.append(p.el);
+      await window.tick();
+      p.el.showPopover();
+      await window.tick();
+      return p.el.matches(':popover-open');
+    }, opened);
+    expect(result).toBe(true);
+  });
+}

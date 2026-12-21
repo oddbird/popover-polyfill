@@ -43,6 +43,13 @@ export function setPopoverChangeFlusher(flush: () => void) {
   flushPopoverChanges = flush;
 }
 
+// The number of showing popovers in all documents. The DOM change observer
+// does nothing while it is 0.
+let showingPopoverCount = 0;
+export function hasShowingPopovers() {
+  return showingPopoverCount > 0;
+}
+
 export function showingPopovers(document: Document): HTMLElement[] {
   return [...(topLayerElements.get(document) || [])];
 }
@@ -55,10 +62,12 @@ function dropPopover(element: HTMLElement) {
   autoPopoverList.get(document)?.delete(element);
   hintPopoverList.get(document)?.delete(element);
   element.classList.remove(':popover-open');
+  if (getPopoverVisibilityState(element) === 'showing')
+    showingPopoverCount -= 1;
   visibilityState.set(element, 'hidden');
+  setInvokerAriaExpanded(popoverInvoker.get(element), element, false);
   shownPopoverState.delete(element);
   shownPopoverDocument.delete(element);
-  setInvokerAriaExpanded(popoverInvoker.get(element), false);
   popoverInvoker.delete(element);
   previouslyFocusedElements.delete(element);
 }
@@ -71,11 +80,14 @@ function isInPopoverList(element: HTMLElement) {
   );
 }
 
-function hideOrDrop(
+export function hideOrDrop(
   element: HTMLElement,
   focusPreviousElement: boolean,
   fireEvents: boolean,
 ) {
+  // A listener can remove or change the element in the middle of a hide loop.
+  // Process that first, so the element hides as the change requires.
+  flushPopoverChanges?.();
   hidePopover(element, focusPreviousElement, fireEvents);
   if (
     getPopoverVisibilityState(element) === 'showing' ||
@@ -83,6 +95,16 @@ function hideOrDrop(
   ) {
     dropPopover(element);
   }
+}
+
+// Node type checks, because `instanceof` fails for a node in another frame,
+// such as a same-origin iframe.
+export function isDocument(node: Node | null): node is Document {
+  return node?.nodeType === 9;
+}
+
+export function isShadowRoot(node: Node | null): node is ShadowRoot {
+  return node?.nodeType === 11 && 'host' in node;
 }
 
 function getPopoverVisibilityState(popover: HTMLElement): 'hidden' | 'showing' {
@@ -234,8 +256,8 @@ function nearestInclusiveOpenPopover(
       (node instanceof Element && node.assignedSlot) ||
       node.parentElement ||
       getRootNode(node);
-    if (node instanceof ShadowRoot) node = node.host;
-    if (node instanceof Document) return;
+    if (isShadowRoot(node)) node = node.host;
+    if (isDocument(node)) return;
   }
 }
 
@@ -247,8 +269,8 @@ function nearestInclusiveTargetPopoverForInvoker(
     const nodePopover = (node as HTMLButtonElement).popoverTargetElement;
     if (nodePopover instanceof HTMLElement) return nodePopover;
     node = node.parentElement || getRootNode(node);
-    if (node instanceof ShadowRoot) node = node.host;
-    if (node instanceof Document) return;
+    if (isShadowRoot(node)) node = node.host;
+    if (isDocument(node)) return;
   }
 }
 
@@ -449,8 +471,9 @@ export function showPopover(element: HTMLElement) {
 
   if (originalType === 'auto' || originalType === 'hint') {
     // Listeners and ancestor hides can change or move the element. Process
-    // those records now, before it joins a list, and check again. No script
-    // runs between here and the point where it is showing.
+    // those records now, before it joins a list, and check again. Only a
+    // custom element callback can run between here and the point where it is
+    // showing.
     flushPopoverChanges?.();
     if (
       originalType !== element.popover ||
@@ -483,13 +506,14 @@ export function showPopover(element: HTMLElement) {
   const originallyFocusedElement = document.activeElement as HTMLElement;
   element.classList.add(':popover-open');
   visibilityState.set(element, 'showing');
+  showingPopoverCount += 1;
   shownPopoverState.set(element, originalType as PopoverState);
   shownPopoverDocument.set(element, document);
   if (!topLayerElements.has(document)) {
     topLayerElements.set(document, new Set());
   }
   topLayerElements.get(document)!.add(element);
-  setInvokerAriaExpanded(popoverInvoker.get(element), true);
+  setInvokerAriaExpanded(popoverInvoker.get(element), element, true);
   popoverFocusingSteps(element);
   if (
     shouldRestoreFocus &&
@@ -521,7 +545,7 @@ export function hidePopover(
   const autoList = autoPopoverList.get(document) || new Set();
   const autoPopoverListContainsElement =
     autoList.has(element) && lastSetElement(autoList) === element;
-  setInvokerAriaExpanded(popoverInvoker.get(element), false);
+  setInvokerAriaExpanded(popoverInvoker.get(element), element, false);
   popoverInvoker.delete(element);
   if (fireEvents) {
     element.dispatchEvent(
@@ -545,6 +569,7 @@ export function hidePopover(
   hintPopoverList.get(document)?.delete(element);
   element.classList.remove(':popover-open');
   visibilityState.set(element, 'hidden');
+  showingPopoverCount -= 1;
   shownPopoverState.delete(element);
   shownPopoverDocument.delete(element);
   if (fireEvents) {
@@ -628,11 +653,10 @@ export function hideAllPopoversUntil(
   focusPreviousElement: boolean,
   fireEvents: boolean,
 ) {
-  const document =
-    endpoint instanceof HTMLElement
-      ? popoverDocument(endpoint)
-      : endpoint.ownerDocument || endpoint;
-  if (endpoint instanceof Document) {
+  const document = isDocument(endpoint)
+    ? endpoint
+    : popoverDocument(endpoint as HTMLElement);
+  if (isDocument(endpoint)) {
     return closeAllOpenPopovers(document, focusPreviousElement, fireEvents);
   }
   if (hintPopoverList.get(document)?.has(endpoint as HTMLElement)) {
@@ -690,16 +714,19 @@ const initialAriaExpandedValue = new WeakMap<
   null | string
 >();
 
+// Takes the popover itself: reading `el.popoverTargetElement` would drop the
+// invoker's link to a popover that is not connected.
 function setInvokerAriaExpanded(
-  el?: HTMLButtonElement | HTMLInputElement,
+  el: HTMLButtonElement | HTMLInputElement | undefined,
+  popover: HTMLElement,
   force = false,
 ) {
   if (!el) return;
   if (!initialAriaExpandedValue.has(el)) {
     initialAriaExpandedValue.set(el, el.getAttribute('aria-expanded'));
   }
-  const popover = el.popoverTargetElement;
-  if (popover instanceof HTMLElement && popover.popover === 'auto') {
+  const state = shownPopoverState.get(popover) || popover.popover;
+  if (state === 'auto') {
     el.setAttribute('aria-expanded', String(force));
   } else {
     const initialValue = initialAriaExpandedValue.get(el);
