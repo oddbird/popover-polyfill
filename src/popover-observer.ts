@@ -57,10 +57,14 @@ function processRecords(records: MutationRecord[]) {
       }
       return;
     }
+    // The removed node can be in another document by now, so use the
+    // document of the parent it was removed from.
+    const parent = record.target;
+    const document = parent.ownerDocument || (parent as Document);
+    const showing = showingPopovers(document);
+    if (!showing.length) return;
     for (const removed of record.removedNodes) {
-      const document = removed.ownerDocument;
-      if (!document) continue;
-      for (const popover of showingPopovers(document)) {
+      for (const popover of showing) {
         if (
           isShowing(popover) &&
           isShadowIncludingInclusiveAncestor(removed, popover)

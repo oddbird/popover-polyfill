@@ -66,13 +66,15 @@ test('removing the popover attribute does not freeze the next auto popover', asy
 });
 
 test('removed open popover is closed at once', async ({ page }) => {
-  const open = await page.evaluate(async () => {
+  const result = await page.evaluate(async () => {
     const p = window.mk('auto');
     await window.openAll(p);
     p.el.remove();
-    return p.el.matches(':popover-open');
+    const open = p.el.matches(':popover-open');
+    await window.tick();
+    return { open, log: p.log };
   });
-  expect(open).toBe(false);
+  expect(result).toEqual({ open: false, log: [] });
 });
 
 test('removed and re-added popover can be shown again', async ({ page }) => {
@@ -160,7 +162,7 @@ test('removing a shadow host hides the popover inside', async ({ page }) => {
 });
 
 for (const mode of ['open', 'closed'] as const) {
-  test(`removing a popover from inside a ${mode} shadow root hides it`, async ({
+  test(`removing a popover from inside ${mode === 'open' ? 'an' : 'a'} ${mode} shadow root hides it`, async ({
     page,
   }) => {
     const result = await page.evaluate(async (mode) => {
@@ -258,7 +260,7 @@ test('attribute change restores focus', async ({ page }) => {
   expect(active).toBe('opener');
 });
 
-test('showing another popover from beforetoggle during an attribute change does not freeze', async ({
+test('showing another popover from beforetoggle during an attribute change still hides the changed popover', async ({
   page,
 }) => {
   const result = await page.evaluate(async () => {
@@ -315,4 +317,166 @@ test('invoker opens a popover that was removed and re-added in the same task', a
     return { open: p.el.matches(':popover-open'), log: p.log };
   });
   expect(result).toEqual({ open: true, log: ['bt:open', 't:open'] });
+});
+
+test('attribute change from a listener during a show does not freeze', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const outer = window.mk('auto');
+    const middle = window.mk('auto', outer.el);
+    const inner = window.mk('auto', middle.el);
+    await window.openAll(outer, middle);
+    inner.el.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'open') {
+        outer.el.setAttribute('popover', 'manual');
+      }
+    });
+    inner.el.showPopover();
+    await window.tick();
+    return [outer, middle, inner].map((p) => p.el.matches(':popover-open'));
+  });
+  expect(result).toEqual([false, false, true]);
+});
+
+test('a show refused during its own hides does not freeze later shows', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const a = window.mk('auto');
+    const x = window.mk('manual');
+    const b = window.mk('auto');
+    const c = window.mk('auto');
+    await window.openAll(a, x);
+    a.el.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'closed') {
+        x.el.setAttribute('popover', 'auto');
+      }
+    });
+    x.el.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'closed') {
+        b.el.removeAttribute('popover');
+      }
+    });
+    try {
+      b.el.showPopover();
+    } catch {
+      // Native throws InvalidStateError here.
+    }
+    const bOpen = b.el.matches(':popover-open');
+    b.el.setAttribute('popover', 'auto');
+    c.el.showPopover();
+    await window.tick();
+    return { bOpen, c: c.el.matches(':popover-open') };
+  });
+  expect(result).toEqual({ bOpen: false, c: true });
+});
+
+test('a popover that cannot be hidden does not freeze the next show', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const dialog = document.createElement('dialog');
+    dialog.popover = 'auto';
+    document.body.append(dialog);
+    const b = window.mk('auto');
+    dialog.showPopover();
+    dialog.setAttribute('open', '');
+    b.el.showPopover();
+    await window.tick();
+    return {
+      dialog: dialog.matches(':popover-open'),
+      b: b.el.matches(':popover-open'),
+    };
+  });
+  expect(result).toEqual({ dialog: false, b: true });
+});
+
+for (const target of ['template', 'document'] as const) {
+  test(`popover moved into ${target === 'template' ? 'a template' : 'another document'} closes without events`, async ({
+    page,
+  }) => {
+    const result = await page.evaluate(async (target) => {
+      const a = window.mk('auto');
+      const b = window.mk('auto');
+      await window.openAll(a);
+      const destination =
+        target === 'template'
+          ? document.createElement('template').content
+          : document.implementation.createHTMLDocument('other').body;
+      destination.append(a.el);
+      b.el.showPopover();
+      await window.tick();
+      return {
+        a: a.el.matches(':popover-open'),
+        b: b.el.matches(':popover-open'),
+        aLog: a.log,
+      };
+    }, target);
+    expect(result).toEqual({ a: false, b: true, aLog: [] });
+  });
+}
+
+test('changing auto to manual and back in one task hides it', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const a = window.mk('auto');
+    await window.openAll(a);
+    a.el.setAttribute('popover', 'manual');
+    a.el.setAttribute('popover', 'auto');
+    await window.tick();
+    return { open: a.el.matches(':popover-open'), log: a.log };
+  });
+  expect(result).toEqual({ open: false, log: ['bt:closed', 't:closed'] });
+});
+
+test('the popover property setter hides at once', async ({ page }) => {
+  const log = await page.evaluate(async () => {
+    const a = window.mk('auto');
+    await window.openAll(a);
+    a.el.popover = 'manual';
+    return [...a.log];
+  });
+  expect(log).toEqual(['bt:closed']);
+});
+
+test('togglePopover and hidePopover see a removal in the same task', async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const a = window.mk('auto');
+    const b = window.mk('manual');
+    await window.openAll(a, b);
+    a.el.remove();
+    document.body.append(a.el);
+    const toggled = a.el.togglePopover();
+    b.el.remove();
+    document.body.append(b.el);
+    b.el.hidePopover();
+    await window.tick();
+    return { toggled, bLog: b.log };
+  });
+  expect(result).toEqual({ toggled: true, bLog: [] });
+});
+
+test('a dropped popover resets its invoker', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    if (/native code/.test(HTMLElement.prototype.showPopover.toString())) {
+      return 'native';
+    }
+    const dialog = document.createElement('dialog');
+    dialog.popover = 'auto';
+    const button = document.createElement('button');
+    button.popoverTargetElement = dialog;
+    document.body.append(button, dialog);
+    button.click();
+    const opened = button.getAttribute('aria-expanded');
+    dialog.setAttribute('open', '');
+    window.mk('auto').el.showPopover();
+    return [opened, button.getAttribute('aria-expanded')];
+  });
+  // Native popover does not set `aria-expanded` as an attribute.
+  test.skip(result === 'native', 'polyfill only');
+  expect(result).toEqual(['true', 'false']);
 });
