@@ -421,7 +421,12 @@ export function showPopover(element: HTMLElement) {
   ) {
     return;
   }
-  if (!checkPopoverValidity(element, false)) {
+  // A listener can move the element to another document, which the spec
+  // refuses (the expectedDocument check in check popover validity).
+  if (
+    element.ownerDocument !== document ||
+    !checkPopoverValidity(element, false)
+  ) {
     return;
   }
   let shouldRestoreFocus = false;
@@ -477,6 +482,7 @@ export function showPopover(element: HTMLElement) {
     flushPopoverChanges?.();
     if (
       originalType !== element.popover ||
+      element.ownerDocument !== document ||
       !checkPopoverValidity(element, false)
     ) {
       return;
@@ -499,7 +505,12 @@ export function showPopover(element: HTMLElement) {
     }
   } else {
     flushPopoverChanges?.();
-    if (!checkPopoverValidity(element, false)) return;
+    if (
+      element.ownerDocument !== document ||
+      !checkPopoverValidity(element, false)
+    ) {
+      return;
+    }
   }
 
   previouslyFocusedElements.delete(element);

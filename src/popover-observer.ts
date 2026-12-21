@@ -11,10 +11,10 @@ import {
 
 // Native popover hides an open popover when it leaves the document
 // (https://html.spec.whatwg.org/#html-element-removing-steps), and when its
-// `popover` attribute changes state (the attribute change steps in
-// https://html.spec.whatwg.org/#the-popover-attribute). The polyfill cannot
-// run at that moment, so one observer records these changes, and public
-// popover calls flush the records first.
+// `popover` attribute changes state (the HTML attribute change steps in
+// https://html.spec.whatwg.org/multipage/infrastructure.html). The polyfill
+// cannot run at that moment, so one observer records these changes, and
+// public popover calls flush the records first.
 
 let observer: MutationObserver | null = null;
 

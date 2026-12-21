@@ -612,15 +612,71 @@ for (const opened of [false, true]) {
       // methods directly, so the test reaches the polyfill in every browser.
       const sameRealm =
         Object.getPrototypeOf(p.el) === HTMLDivElement.prototype;
+      const matches = (el: Element) =>
+        Element.prototype.matches.call(el, ':popover-open');
+      const openBefore = matches(p.el);
       HTMLElement.prototype.showPopover.call(p.el);
       await window.tick();
-      return {
-        sameRealm,
-        open: Element.prototype.matches.call(p.el, ':popover-open'),
-      };
+      return { sameRealm, openBefore, open: matches(p.el), log: p.log };
     }, opened);
     // Reaching this line shows that the page did not freeze.
     test.skip(!result.sameRealm, 'the element uses the iframe prototypes');
-    expect(result.open).toBe(true);
+    // A moved open popover closes without events, then it opens again.
+    expect(result).toEqual({
+      sameRealm: true,
+      openBefore: false,
+      open: true,
+      log: ['bt:open', 't:open'],
+    });
   });
 }
+
+test('popover moved into an iframe in its own beforetoggle listener does not open', async ({
+  page,
+}) => {
+  const open = await page.evaluate(async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const p = window.mk('auto');
+    p.el.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'open') {
+        iframe.contentDocument!.body.append(p.el);
+      }
+    });
+    try {
+      p.el.showPopover();
+    } catch {
+      // Native throws InvalidStateError here.
+    }
+    await window.tick();
+    return Element.prototype.matches.call(p.el, ':popover-open');
+  });
+  expect(open).toBe(false);
+});
+
+test('a hint popover changed to manual hides with events', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const h = window.mk('hint');
+    await window.openAll(h);
+    h.el.setAttribute('popover', 'manual');
+    await window.tick();
+    return { open: h.el.matches(':popover-open'), log: h.log };
+  });
+  expect(result).toEqual({ open: false, log: ['bt:closed', 't:closed'] });
+});
+
+test('selector queries see a removal in the same task', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const p = window.mk('auto');
+    p.el.id = 'removed';
+    await window.openAll(p);
+    p.el.remove();
+    document.body.append(p.el);
+    return [
+      p.el.closest(':popover-open') === null,
+      document.querySelector('#removed:popover-open') === null,
+      document.querySelectorAll(':popover-open').length,
+    ];
+  });
+  expect(result).toEqual([true, true, 0]);
+});
