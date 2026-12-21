@@ -3,11 +3,13 @@ import {
   getRootNode,
   hidePopover,
   lightDismissOpenPopovers,
+  popoverStateFromAttribute,
   popoverTargetAttributeActivationBehavior,
   showPopover,
   topmostAutoOrHintPopover,
   visibilityState,
 } from './popover-helpers.js';
+import { flushPopoverChanges, observePopoverRoot } from './popover-observer.js';
 import type {
   PopoverPolyfillOptions,
   PopoverShowPopoverOptions,
@@ -51,7 +53,9 @@ function patchSelectorFn<K extends string>(
   const original = object[name] as (selectors: string) => NodeList;
   Object.defineProperty(object, name, {
     value(selector: string) {
-      return original.call(this, mapper(selector));
+      const mapped = mapper(selector);
+      if (mapped?.includes('popover-open')) flushPopoverChanges();
+      return original.call(this, mapped);
     },
   });
 }
@@ -200,11 +204,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
       enumerable: true,
       configurable: true,
       get() {
-        if (!this.hasAttribute('popover')) return null;
-        const value = (this.getAttribute('popover') || '').toLowerCase();
-        if (value === '' || value == 'auto') return 'auto';
-        if (value == 'hint') return 'hint';
-        return 'manual';
+        return popoverStateFromAttribute(this.getAttribute('popover'));
       },
       set(value) {
         if (value === null) {
@@ -212,6 +212,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         } else {
           this.setAttribute('popover', value);
         }
+        flushPopoverChanges();
       },
     },
 
@@ -221,6 +222,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
       writable: true,
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       value(options: PopoverShowPopoverOptions = {}) {
+        flushPopoverChanges();
         showPopover(this);
       },
     },
@@ -230,6 +232,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
       configurable: true,
       writable: true,
       value() {
+        flushPopoverChanges();
         hidePopover(this, true, true);
       },
     },
@@ -239,6 +242,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
       configurable: true,
       writable: true,
       value(options: boolean | PopoverTogglePopoverOptions = {}): boolean {
+        flushPopoverChanges();
         if (typeof options === 'boolean') {
           options = { force: options };
         }
@@ -271,6 +275,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         value(options: ShadowRootInit) {
           const shadowRoot = originalAttachShadow.call(this, options);
           injectStyles(shadowRoot, layerName);
+          observePopoverRoot(shadowRoot);
           return shadowRoot;
         },
       },
@@ -287,6 +292,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
           const internals = originalAttachInternals.call(this);
           if (internals.shadowRoot) {
             injectStyles(internals.shadowRoot, layerName);
+            observePopoverRoot(internals.shadowRoot);
           }
           return internals;
         },
@@ -418,5 +424,6 @@ export function apply(opts?: PopoverPolyfillOptions) {
   };
 
   addEventListeners(document);
+  observePopoverRoot(document);
   injectStyles(document, layerName);
 }

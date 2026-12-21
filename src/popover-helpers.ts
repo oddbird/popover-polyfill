@@ -11,6 +11,55 @@ const autoPopoverList = new WeakMap<Document, Set<HTMLElement>>();
 const hintPopoverList = new WeakMap<Document, Set<HTMLElement>>();
 export const visibilityState = new WeakMap<HTMLElement, 'hidden' | 'showing'>();
 
+export type PopoverState = 'auto' | 'hint' | 'manual';
+
+// The state each showing popover had when it opened. Native popover hides an
+// open popover at the moment its `popover` attribute changes state, so the
+// state at show time is the spec's current state for every hide.
+export const shownPopoverState = new WeakMap<HTMLElement, PopoverState>();
+
+export function popoverStateFromAttribute(
+  value: string | null,
+): PopoverState | null {
+  if (value === null) return null;
+  const lower = value.toLowerCase();
+  if (lower === '' || lower === 'auto') return 'auto';
+  if (lower === 'hint') return 'hint';
+  return 'manual';
+}
+
+// Processes pending DOM change records, see `popover-observer.ts`. A show
+// flushes first, so that no record from before the show can hide it later.
+let flushPopoverChanges: (() => void) | null = null;
+export function setPopoverChangeFlusher(flush: () => void) {
+  flushPopoverChanges = flush;
+}
+
+export function showingPopovers(document: Document): HTMLElement[] {
+  return [...(topLayerElements.get(document) || [])];
+}
+
+// Hide without events or focus changes. The hide loops use this for an
+// element that `hidePopover` cannot hide, so that each loop always ends.
+function dropPopover(element: HTMLElement) {
+  const document = element.ownerDocument;
+  topLayerElements.get(document)?.delete(element);
+  autoPopoverList.get(document)?.delete(element);
+  hintPopoverList.get(document)?.delete(element);
+  element.classList.remove(':popover-open');
+  visibilityState.set(element, 'hidden');
+  shownPopoverState.delete(element);
+}
+
+function hideOrDrop(
+  element: HTMLElement,
+  focusPreviousElement: boolean,
+  fireEvents: boolean,
+) {
+  hidePopover(element, focusPreviousElement, fireEvents);
+  if (getPopoverVisibilityState(element) === 'showing') dropPopover(element);
+}
+
 function getPopoverVisibilityState(popover: HTMLElement): 'hidden' | 'showing' {
   return visibilityState.get(popover) || 'hidden';
 }
@@ -28,6 +77,7 @@ function lastSetElement(set: Set<HTMLElement>) {
 export function popoverTargetAttributeActivationBehavior(
   element: HTMLButtonElement | HTMLInputElement,
 ) {
+  flushPopoverChanges?.();
   const popover = element.popoverTargetElement;
   if (!(popover instanceof HTMLElement)) {
     return;
@@ -50,14 +100,15 @@ function checkPopoverValidity(
   element: HTMLElement,
   expectedToBeShowing: boolean,
 ) {
-  if (
-    element.popover !== 'auto' &&
-    element.popover !== 'manual' &&
-    element.popover !== 'hint'
-  ) {
+  // A hide uses the state from show time, see `shownPopoverState`.
+  const state = expectedToBeShowing
+    ? shownPopoverState.get(element)
+    : element.popover;
+  if (state !== 'auto' && state !== 'manual' && state !== 'hint') {
     return false;
   }
-  if (!element.isConnected) return false;
+  // The spec checks for a connected element only before a show.
+  if (!expectedToBeShowing && !element.isConnected) return false;
   if (expectedToBeShowing && getPopoverVisibilityState(element) !== 'showing') {
     return false;
   }
@@ -113,7 +164,7 @@ export function topmostAutoOrHintPopover(
     topmostPopover = lastSetElement(usedStack);
     // This deviates from the spec to verify that the popover is still connected
     if (!topmostPopover.isConnected) {
-      usedStack.delete(topmostPopover);
+      dropPopover(topmostPopover);
       return topmostAutoOrHintPopover(document);
     }
     return topmostPopover;
@@ -124,7 +175,8 @@ export function topmostAutoOrHintPopover(
 function topMostPopoverInList(list: Set<HTMLElement>): HTMLElement | null {
   for (const popover of list || []) {
     if (!popover.isConnected) {
-      list!.delete(popover);
+      dropPopover(popover);
+      list.delete(popover);
     } else {
       return popover;
     }
@@ -305,6 +357,7 @@ const previouslyFocusedElements = new WeakMap<HTMLElement, HTMLElement>();
 
 // https://html.spec.whatwg.org/#show-popover
 export function showPopover(element: HTMLElement) {
+  flushPopoverChanges?.();
   if (!checkPopoverValidity(element, false)) {
     return;
   }
@@ -393,10 +446,16 @@ export function showPopover(element: HTMLElement) {
     }
   }
 
+  // Listeners and ancestor hides can move the element. Process those records
+  // now, before it is showing, and check again.
+  flushPopoverChanges?.();
+  if (!checkPopoverValidity(element, false)) return;
+
   previouslyFocusedElements.delete(element);
   const originallyFocusedElement = document.activeElement as HTMLElement;
   element.classList.add(':popover-open');
   visibilityState.set(element, 'showing');
+  shownPopoverState.set(element, originalType as PopoverState);
   if (!topLayerElements.has(document)) {
     topLayerElements.set(document, new Set());
   }
@@ -423,7 +482,8 @@ export function hidePopover(
     return;
   }
   const document = element.ownerDocument;
-  if (['auto', 'hint'].includes(element.popover as string)) {
+  const state = shownPopoverState.get(element);
+  if (state === 'auto' || state === 'hint') {
     hideAllPopoversUntil(element, focusPreviousElement, fireEvents);
     if (!checkPopoverValidity(element, true)) {
       return;
@@ -456,6 +516,7 @@ export function hidePopover(
   hintPopoverList.get(document)?.delete(element);
   element.classList.remove(':popover-open');
   visibilityState.set(element, 'hidden');
+  shownPopoverState.delete(element);
   if (fireEvents) {
     queuePopoverToggleEventTask(element, 'open', 'closed');
   }
@@ -478,7 +539,7 @@ function closeAllOpenPopovers(
 ) {
   let popover = topmostAutoOrHintPopover(document);
   while (popover) {
-    hidePopover(popover, focusPreviousElement, fireEvents);
+    hideOrDrop(popover, focusPreviousElement, fireEvents);
     popover = topmostAutoOrHintPopover(document);
   }
 }
@@ -490,7 +551,7 @@ function closeAllOpenPopoversInList(
 ) {
   let popover = topMostPopoverInList(list);
   while (popover) {
-    hidePopover(popover, focusPreviousElement, fireEvents);
+    hideOrDrop(popover, focusPreviousElement, fireEvents);
     popover = topMostPopoverInList(list);
   }
 }
@@ -520,7 +581,7 @@ function hidePopoverStackUntil(
     }
     if (!lastToHide) return;
     while (getPopoverVisibilityState(lastToHide) === 'showing' && set.size) {
-      hidePopover(lastSetElement(set), focusPreviousElement, fireEvents);
+      hideOrDrop(lastSetElement(set), focusPreviousElement, fireEvents);
     }
     if (set.has(endpoint as HTMLElement) && lastSetElement(set) !== endpoint) {
       repeatingHide = true;
