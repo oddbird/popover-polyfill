@@ -18,6 +18,9 @@
 - 🐛 BUGFIX: Pressing Escape closes only the topmost open popover, instead of
   every open popover in the stack --
   [#321](https://github.com/oddbird/popover-polyfill/pull/321)
+- 🐛 BUGFIX: Hiding a popover moves focus back to the previously focused element
+  when that element is inside a shadow root --
+  [#340](https://github.com/oddbird/popover-polyfill/issues/340)
 
 ## 0.7.3: 2026-10-01
 
