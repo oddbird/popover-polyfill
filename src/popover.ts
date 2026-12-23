@@ -1,11 +1,12 @@
 import { ToggleEvent } from './events.js';
 import {
   getRootNode,
-  hideAllPopoversUntil,
   hidePopover,
   lightDismissOpenPopovers,
   popoverTargetAttributeActivationBehavior,
   showPopover,
+  topmostAutoOrHintPopover,
+  trackShadowRoot,
   visibilityState,
 } from './popover-helpers.js';
 import type {
@@ -270,6 +271,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         writable: true,
         value(options: ShadowRootInit) {
           const shadowRoot = originalAttachShadow.call(this, options);
+          trackShadowRoot(shadowRoot);
           injectStyles(shadowRoot, layerName);
           return shadowRoot;
         },
@@ -286,6 +288,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         value() {
           const internals = originalAttachInternals.call(this);
           if (internals.shadowRoot) {
+            trackShadowRoot(internals.shadowRoot);
             injectStyles(internals.shadowRoot, layerName);
           }
           return internals;
@@ -403,7 +406,10 @@ export function apply(opts?: PopoverPolyfillOptions) {
     ) {
       // target evaluates to "document" in JSDOM, causing ownerDocument to be undefined
       const owner = target.ownerDocument || target;
-      hideAllPopoversUntil(owner, true, true);
+      const popover = topmostAutoOrHintPopover(owner);
+      if (popover) {
+        hidePopover(popover, true, true);
+      }
     }
   };
 

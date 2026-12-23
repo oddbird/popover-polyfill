@@ -95,7 +95,9 @@ function topMostClickedPopover(target: HTMLElement) {
 }
 
 // https://html.spec.whatwg.org/#topmost-auto-popover
-function topmostAutoOrHintPopover(document: Document): HTMLElement | null {
+export function topmostAutoOrHintPopover(
+  document: Document,
+): HTMLElement | null {
   let topmostPopover: HTMLElement;
   const hintPopovers = hintPopoverList.get(document) || new Set();
   const autoPopovers = autoPopoverList.get(document) || new Set();
@@ -298,6 +300,28 @@ function popoverFocusingSteps(subject: HTMLElement) {
   (focusDelegate(subject) as HTMLElement)?.focus();
 }
 
+const closedShadowRoots = new WeakMap<Element, ShadowRoot>();
+
+// `Element.shadowRoot` is null for closed roots, so keep a reference to them
+// for `getFocusedElement`.
+export function trackShadowRoot(shadowRoot: ShadowRoot) {
+  if (shadowRoot.mode === 'closed') {
+    closedShadowRoots.set(shadowRoot.host, shadowRoot);
+  }
+}
+
+// `document.activeElement` is retargeted to the shadow host when focus is
+// inside a shadow root, so follow it down to the element that has focus.
+function getFocusedElement(document: Document): HTMLElement | null {
+  let focused = document.activeElement;
+  while (focused) {
+    const root = focused.shadowRoot || closedShadowRoots.get(focused);
+    if (!root?.activeElement) break;
+    focused = root.activeElement;
+  }
+  return focused as HTMLElement | null;
+}
+
 const previouslyFocusedElements = new WeakMap<HTMLElement, HTMLElement>();
 
 // https://html.spec.whatwg.org/#show-popover
@@ -393,7 +417,7 @@ export function showPopover(
   }
 
   previouslyFocusedElements.delete(element);
-  const originallyFocusedElement = document.activeElement as HTMLElement;
+  const originallyFocusedElement = getFocusedElement(document);
   element.classList.add(':popover-open');
   visibilityState.set(element, 'showing');
   if (!topLayerElements.has(document)) {
