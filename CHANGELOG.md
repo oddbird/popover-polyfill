@@ -21,6 +21,9 @@
 - 🐛 BUGFIX: Hiding a popover moves focus back to the previously focused element
   when that element is inside a shadow root --
   [#340](https://github.com/oddbird/popover-polyfill/issues/340)
+- 🐛 BUGFIX: Calling `showPopover()` after a `beforetoggle` listener canceled a
+  show from a button no longer treats that button as the invoker --
+  [#318](https://github.com/oddbird/popover-polyfill/issues/318)
 
 ## 0.7.3: 2026-10-01
 

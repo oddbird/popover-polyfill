@@ -190,6 +190,77 @@ test('clicking a button inside an open popover should not hide that popover when
   await expect(menuPopover).toBeHidden();
 });
 
+test('showPopover() after a canceled show should not use the canceled invoker as an ancestor', async ({
+  page,
+}) => {
+  const menuPopover = (await page.locator('#menuPopover')).nth(0);
+  const sideMenuPopover = (await page.locator('#sideMenuPopover')).nth(0);
+  await page.click('button[popovertarget=menuPopover]');
+  await expect(menuPopover).toBeVisible();
+  await sideMenuPopover.evaluate((node) => {
+    node.addEventListener('beforetoggle', (event) => event.preventDefault(), {
+      once: true,
+    });
+  });
+  await page.click('button[popovertarget=sideMenuPopover]');
+  await expect(sideMenuPopover).toBeHidden();
+  await expect(menuPopover).toBeVisible();
+  await sideMenuPopover.evaluate((node) => node.showPopover());
+  await expect(sideMenuPopover).toBeVisible();
+  await expect(menuPopover).toBeHidden();
+});
+
+test('showPopover() after a canceled show should not set aria-expanded on the canceled invoker', async ({
+  page,
+}) => {
+  const menuPopover = (await page.locator('#menuPopover')).nth(0);
+  const sideMenuPopover = (await page.locator('#sideMenuPopover')).nth(0);
+  const sideMenuButton = (
+    await page.locator('button[popovertarget=sideMenuPopover]')
+  ).nth(0);
+  await page.click('button[popovertarget=menuPopover]');
+  await expect(menuPopover).toBeVisible();
+  await sideMenuPopover.evaluate((node) => {
+    node.addEventListener('beforetoggle', (event) => event.preventDefault(), {
+      once: true,
+    });
+  });
+  await sideMenuButton.click();
+  await expect(sideMenuPopover).toBeHidden();
+  await menuPopover.evaluate((node) => node.hidePopover());
+  await expect(menuPopover).toBeHidden();
+  await sideMenuPopover.evaluate((node) => node.showPopover());
+  await expect(sideMenuPopover).toBeVisible();
+  expect(await sideMenuButton.getAttribute('aria-expanded')).toBeNull();
+});
+
+test('clicking an invoker again after a canceled show should set it as the invoker', async ({
+  page,
+}) => {
+  const menuPopover = (await page.locator('#menuPopover')).nth(0);
+  const sideMenuPopover = (await page.locator('#sideMenuPopover')).nth(0);
+  const sideMenuButton = (
+    await page.locator('button[popovertarget=sideMenuPopover]')
+  ).nth(0);
+  await page.click('button[popovertarget=menuPopover]');
+  await expect(menuPopover).toBeVisible();
+  await sideMenuPopover.evaluate((node) => {
+    node.addEventListener('beforetoggle', (event) => event.preventDefault(), {
+      once: true,
+    });
+  });
+  await sideMenuButton.click();
+  await expect(sideMenuPopover).toBeHidden();
+  expect(await sideMenuButton.getAttribute('aria-expanded')).toBeNull();
+  await sideMenuButton.click();
+  await expect(sideMenuPopover).toBeVisible();
+  await expect(menuPopover).toBeVisible();
+  await expect(sideMenuButton).toHaveAttribute('aria-expanded', 'true');
+  await sideMenuPopover.evaluate((node) => node.hidePopover());
+  await expect(sideMenuPopover).toBeHidden();
+  await expect(sideMenuButton).toHaveAttribute('aria-expanded', 'false');
+});
+
 test("button 'popovertargetElement' property should return target element", async ({
   page,
 }) => {

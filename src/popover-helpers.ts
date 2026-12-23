@@ -40,8 +40,7 @@ export function popoverTargetAttributeActivationBehavior(
   if (visibility === 'showing') {
     hidePopover(popover, true, true);
   } else if (checkPopoverValidity(popover, false)) {
-    popoverInvoker.set(popover, element);
-    showPopover(popover);
+    showPopover(popover, element);
   }
 }
 
@@ -326,7 +325,10 @@ function getFocusedElement(document: Document): HTMLElement | null {
 const previouslyFocusedElements = new WeakMap<HTMLElement, HTMLElement>();
 
 // https://html.spec.whatwg.org/#show-popover
-export function showPopover(element: HTMLElement) {
+export function showPopover(
+  element: HTMLElement,
+  invoker: HTMLButtonElement | HTMLInputElement | null = null,
+) {
   if (!checkPopoverValidity(element, false)) {
     return;
   }
@@ -348,7 +350,6 @@ export function showPopover(element: HTMLElement) {
   let shouldRestoreFocus = false;
   const originalType = element.popover;
   let stackToAppendTo = null;
-  const invoker = popoverInvoker.get(element) || null;
   const autoAncestor = topMostPopoverAncestor(
     element,
     autoPopoverList.get(document) || new Set(),
@@ -423,7 +424,15 @@ export function showPopover(element: HTMLElement) {
     topLayerElements.set(document, new Set());
   }
   topLayerElements.get(document)!.add(element);
-  setInvokerAriaExpanded(popoverInvoker.get(element), true);
+  // Store the invoker only after the show succeeds, so a canceled show does
+  // not leave a stale invoker for a later `showPopover()` call.
+  if (invoker) {
+    popoverInvoker.set(element, invoker);
+  } else {
+    // Safeguard only: `hidePopover` already removed any earlier entry.
+    popoverInvoker.delete(element);
+  }
+  setInvokerAriaExpanded(invoker, true);
   popoverFocusingSteps(element);
   if (
     shouldRestoreFocus &&
@@ -619,7 +628,7 @@ const initialAriaExpandedValue = new WeakMap<
 >();
 
 function setInvokerAriaExpanded(
-  el?: HTMLButtonElement | HTMLInputElement,
+  el?: HTMLButtonElement | HTMLInputElement | null,
   force = false,
 ) {
   if (!el) return;
