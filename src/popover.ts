@@ -6,6 +6,7 @@ import {
   popoverTargetAttributeActivationBehavior,
   showPopover,
   topmostAutoOrHintPopover,
+  trackShadowRoot,
   visibilityState,
 } from './popover-helpers.js';
 import type {
@@ -270,6 +271,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         writable: true,
         value(options: ShadowRootInit) {
           const shadowRoot = originalAttachShadow.call(this, options);
+          trackShadowRoot(shadowRoot);
           injectStyles(shadowRoot, layerName);
           return shadowRoot;
         },
@@ -286,6 +288,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         value() {
           const internals = originalAttachInternals.call(this);
           if (internals.shadowRoot) {
+            trackShadowRoot(internals.shadowRoot);
             injectStyles(internals.shadowRoot, layerName);
           }
           return internals;
