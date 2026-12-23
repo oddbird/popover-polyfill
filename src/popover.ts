@@ -324,7 +324,8 @@ export function apply(opts?: PopoverPolyfillOptions) {
             this.localName === 'input' &&
             this.type !== 'reset' &&
             this.type !== 'image' &&
-            this.type !== 'button'
+            this.type !== 'button' &&
+            this.type !== 'submit'
           ) {
             return null;
           }
@@ -391,7 +392,6 @@ export function apply(opts?: PopoverPolyfillOptions) {
     );
     if (invoker) {
       popoverTargetAttributeActivationBehavior(invoker as HTMLButtonElement);
-      event.preventDefault();
       return;
     }
   };

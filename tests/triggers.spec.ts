@@ -291,3 +291,117 @@ test('clicking button[popovertarget=defaultPopover] should not trigger popover w
   await page.click('button[popovertarget=defaultPopover]');
   await expect(popover).toBeHidden();
 });
+
+test('clicking a submit button with popovertarget in a form should submit the form without opening the popover', async ({
+  page,
+}) => {
+  const popover = (await page.locator('#defaultPopover')).nth(0);
+  await expect(popover).toBeHidden();
+  await page.evaluate(() => {
+    const form = document.createElement('form');
+    form.id = 'popoverForm';
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      form.dataset.submitted = 'true';
+    });
+    const button = document.createElement('button');
+    button.id = 'popoverFormSubmit';
+    button.setAttribute('popovertarget', 'defaultPopover');
+    form.append(button);
+    document.body.append(form);
+  });
+  await page.click('#popoverFormSubmit');
+  await expect(popover).toBeHidden();
+  await expect(page.locator('#popoverForm')).toHaveAttribute(
+    'data-submitted',
+    'true',
+  );
+});
+
+test('clicking a reset input with popovertarget in a form should reset the form and show the popover', async ({
+  page,
+}) => {
+  const popover = (await page.locator('#defaultPopover')).nth(0);
+  await expect(popover).toBeHidden();
+  await page.evaluate(() => {
+    const form = document.createElement('form');
+    const input = document.createElement('input');
+    input.id = 'popoverFormInput';
+    input.setAttribute('value', 'initial');
+    input.value = 'changed';
+    const reset = document.createElement('input');
+    reset.id = 'popoverFormReset';
+    reset.type = 'reset';
+    reset.setAttribute('popovertarget', 'defaultPopover');
+    form.append(input, reset);
+    document.body.append(form);
+  });
+  await page.click('#popoverFormReset');
+  await expect(popover).toBeVisible();
+  await expect(page.locator('#popoverFormInput')).toHaveValue('initial');
+});
+
+test('clicking a link with popovertarget should navigate without opening the popover', async ({
+  page,
+}) => {
+  const popover = (await page.locator('#defaultPopover')).nth(0);
+  await expect(popover).toBeHidden();
+  await page.evaluate(() => {
+    history.replaceState(null, '', location.pathname);
+    const target = document.createElement('div');
+    target.id = 'popoverLinkTarget';
+    const link = document.createElement('a');
+    link.id = 'popoverLink';
+    link.href = '#popoverLinkTarget';
+    link.setAttribute('popovertarget', 'defaultPopover');
+    link.textContent = 'Link';
+    document.body.append(link, target);
+  });
+  await page.click('#popoverLink');
+  await expect(popover).toBeHidden();
+  expect(await page.evaluate(() => window.location.hash)).toBe(
+    '#popoverLinkTarget',
+  );
+});
+
+test('clicking a valid invoker should not mark the click event as defaultPrevented', async ({
+  page,
+}) => {
+  const popover = (await page.locator('#defaultPopover')).nth(0);
+  await expect(popover).toBeHidden();
+  await page.evaluate(() => {
+    document.addEventListener('click', (event) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('button[popovertarget="defaultPopover"]')
+      ) {
+        document.body.dataset.clickDefaultPrevented = String(
+          event.defaultPrevented,
+        );
+      }
+    });
+  });
+  await page.click('button[popovertarget=defaultPopover]');
+  await expect(popover).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-click-default-prevented',
+    'false',
+  );
+});
+
+test('clicking an input[type=submit] invoker outside a form should show the popover', async ({
+  page,
+}) => {
+  const popover = (await page.locator('#defaultPopover')).nth(0);
+  await expect(popover).toBeHidden();
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.id = 'popoverSubmitInput';
+    input.type = 'submit';
+    input.setAttribute('popovertarget', 'defaultPopover');
+    document.body.append(input);
+  });
+  await page.click('#popoverSubmitInput');
+  await expect(popover).toBeVisible();
+});
