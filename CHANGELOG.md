@@ -21,6 +21,10 @@
 - 🐛 BUGFIX: Hiding a popover moves focus back to the previously focused element
   when that element is inside a shadow root --
   [#340](https://github.com/oddbird/popover-polyfill/issues/340)
+- 🐛 BUGFIX: Moving focus back to the previously focused element after a
+  popover closes no longer scrolls the page. Safari 14 still scrolls, because
+  it does not support `preventScroll` --
+  [#312](https://github.com/oddbird/popover-polyfill/issues/312)
 
 ## 0.7.3: 2026-10-01
 
