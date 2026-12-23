@@ -236,9 +236,21 @@ some caveats which will need accommodations:
   `apply({ layerName: 'my-popover-polyfill-layer' })`) or through
   `window.POPOVER_POLYFILL_OPTIONS` (see [configuration](#configuration))
 
-- While `togglePopover()` supports both the `force: boolean` and `{force:
-boolean, source: HTMLElement}` syntax, both `showPopover()` and
-  `togglePopover()` disregard the `source` parameter.
+- The `source` option of `showPopover()` and `togglePopover()` sets the
+  popover invoker, as a `popovertarget` button does. When a popover opens, the
+  `beforetoggle` and `toggle` events get the `source` element, or the
+  `popovertarget` button, as their `source` property. When a popover closes,
+  `source` is the `popovertarget` button that closed it, or null in all other
+  cases, such as `hidePopover()` or light dismiss. The polyfill has these
+  limits:
+  - `source` does not become the implicit anchor element for CSS anchor
+    positioning.
+  - The popover does not come right after `source` in the tab order. See
+    [#298](https://github.com/oddbird/popover-polyfill/issues/298).
+  - Only a `source` that is a button, or an input of type `button`, `submit`,
+    `reset`, or `image`, gets `aria-expanded`.
+  - If `source` is not an `HTMLElement`, the polyfill ignores it. Native
+    browsers throw a `TypeError`.
 
 - The polyfill will not work in browsers with partial popover support enabled,
   and will also not attempt to make experimental support match the final spec.
