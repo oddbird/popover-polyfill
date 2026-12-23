@@ -128,6 +128,81 @@ test('hidePopover() of a parent popover with focus in a nested popover returns f
   await expect(trigger).toBeFocused();
 });
 
+for (const mode of ['open', 'closed'] as const) {
+  test(`hidePopover() returns focus to an element in a nested ${mode} shadow root`, async ({
+    page,
+  }) => {
+    const restored = await page.evaluate((mode) => {
+      const outerHost = document.createElement('div');
+      const innerHost = document.createElement('div');
+      const input = document.createElement('input');
+      const popover = document.createElement('div');
+      popover.setAttribute('popover', 'auto');
+      const inside = document.createElement('button');
+      popover.append(inside);
+      document.body.append(outerHost, popover);
+      const outerRoot = outerHost.attachShadow({ mode });
+      outerRoot.append(innerHost);
+      const innerRoot = innerHost.attachShadow({ mode });
+      innerRoot.append(input);
+      input.focus();
+      popover.showPopover();
+      inside.focus();
+      const movedToPopover = document.activeElement === inside;
+      popover.hidePopover();
+      return {
+        movedToPopover,
+        host: document.activeElement === outerHost,
+        input: innerRoot.activeElement === input,
+      };
+    }, mode);
+    expect(restored).toEqual({ movedToPopover: true, host: true, input: true });
+  });
+}
+
+test('hidePopover() returns focus to an element in a declarative closed shadow root', async ({
+  page,
+}) => {
+  const restored = await page.evaluate(() => {
+    class ClosedHost extends HTMLElement {
+      root = this.attachInternals().shadowRoot;
+    }
+    const container = document.createElement('div');
+    document.body.append(container);
+    const parsed = new DOMParser() as DOMParser & {
+      parseFromString(
+        html: string,
+        type: string,
+        options: { includeShadowRoots: boolean },
+      ): Document;
+    };
+    const markup =
+      '<closed-host><template shadowrootmode="closed"><input></template></closed-host>';
+    const doc = parsed.parseFromString(markup, 'text/html', {
+      includeShadowRoots: true,
+    });
+    container.append(...doc.body.childNodes);
+    customElements.define('closed-host', ClosedHost);
+    const host = container.firstElementChild as ClosedHost;
+    const popover = document.createElement('div');
+    popover.setAttribute('popover', 'auto');
+    popover.innerHTML = '<button>Inside</button>';
+    document.body.append(popover);
+    if (!host.root) return 'no declarative shadow root';
+    const input = host.root.querySelector('input')!;
+    input.focus();
+    popover.showPopover();
+    popover.querySelector('button')!.focus();
+    popover.hidePopover();
+    return host.root.activeElement === input;
+  });
+  test.skip(
+    restored === 'no declarative shadow root',
+    'Browser cannot parse declarative shadow roots here',
+  );
+  expect(restored).toBe(true);
+});
+
 async function setupScroll(page: Page) {
   const triggerScrollY = await page.evaluate(() => {
     const spacer = document.createElement('div');
