@@ -17,23 +17,38 @@ export class ToggleEvent extends BaseEvent {
   }
 }
 
-const popoverToggleTaskQueue = new WeakMap<HTMLElement, unknown>();
+interface ToggleTask {
+  timer: ReturnType<typeof setTimeout>;
+  oldState: string;
+}
+
+const popoverToggleTaskQueue = new WeakMap<HTMLElement, ToggleTask>();
+
+// https://html.spec.whatwg.org/multipage/popover.html#queue-a-popover-toggle-event-task
 export function queuePopoverToggleEventTask(
   element: HTMLElement,
   oldState: string,
   newState: string,
 ) {
-  popoverToggleTaskQueue.set(
-    element,
-    setTimeout(() => {
-      if (!popoverToggleTaskQueue.has(element)) return;
-      element.dispatchEvent(
-        new ToggleEvent('toggle', {
-          cancelable: false,
-          oldState,
-          newState,
-        }),
-      );
-    }, 0),
-  );
+  // If an earlier `toggle` event is still pending, replace it with one event
+  // that covers both changes.
+  const pendingTask = popoverToggleTaskQueue.get(element);
+  if (pendingTask) {
+    clearTimeout(pendingTask.timer);
+    oldState = pendingTask.oldState;
+  }
+
+  const timer = setTimeout(() => {
+    // Clear this first, so a change made in a `toggle` listener gets its own
+    // event.
+    popoverToggleTaskQueue.delete(element);
+    element.dispatchEvent(
+      new ToggleEvent('toggle', {
+        cancelable: false,
+        oldState,
+        newState,
+      }),
+    );
+  }, 0);
+  popoverToggleTaskQueue.set(element, { timer, oldState });
 }

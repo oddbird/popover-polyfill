@@ -21,6 +21,9 @@
 - 🐛 BUGFIX: Hiding a popover moves focus back to the previously focused element
   when that element is inside a shadow root --
   [#340](https://github.com/oddbird/popover-polyfill/issues/340)
+- 🐛 BUGFIX: Changing a popover more than once before its `toggle` event fires
+  now fires one `toggle` event instead of one per change, matching the spec --
+  [#342](https://github.com/oddbird/popover-polyfill/issues/342)
 
 ## 0.7.3: 2026-10-01
 
