@@ -591,9 +591,13 @@ export function hideAllPopoversUntil(
 }
 
 const popoverPointerDownTargets = new WeakMap<Document, HTMLElement>();
+// The same event can reach listeners on several roots (see
+// `addEventListeners`). Only the innermost one sees the real target.
+const lightDismissedEvents = new WeakSet<Event>();
 // https://html.spec.whatwg.org/#topmost-clicked-popover
 export function lightDismissOpenPopovers(event: Event) {
-  if (!event.isTrusted) return;
+  if (!event.isTrusted || lightDismissedEvents.has(event)) return;
+  lightDismissedEvents.add(event);
   // Composed path allows us to find the target within shadowroots
   const target = event.composedPath()[0] as HTMLElement;
   if (!target) return;

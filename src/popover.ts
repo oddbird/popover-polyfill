@@ -271,8 +271,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         writable: true,
         value(options: ShadowRootInit) {
           const shadowRoot = originalAttachShadow.call(this, options);
-          trackShadowRoot(shadowRoot);
-          injectStyles(shadowRoot, layerName);
+          setUpShadowRoot(shadowRoot);
           return shadowRoot;
         },
       },
@@ -288,8 +287,7 @@ export function apply(opts?: PopoverPolyfillOptions) {
         value() {
           const internals = originalAttachInternals.call(this);
           if (internals.shadowRoot) {
-            trackShadowRoot(internals.shadowRoot);
-            injectStyles(internals.shadowRoot, layerName);
+            setUpShadowRoot(internals.shadowRoot);
           }
           return internals;
         },
@@ -415,11 +413,21 @@ export function apply(opts?: PopoverPolyfillOptions) {
 
   const addEventListeners = (root: Document | ShadowRoot) => {
     root.addEventListener('click', handleInvokerActivation);
-    root.addEventListener('keydown', onKeydown);
     root.addEventListener('pointerdown', lightDismissOpenPopovers);
     root.addEventListener('pointerup', lightDismissOpenPopovers);
   };
 
+  const setUpShadowRoot = (shadowRoot: ShadowRoot) => {
+    trackShadowRoot(shadowRoot);
+    injectStyles(shadowRoot, layerName);
+    // Outside a closed root, `composedPath()` leaves out the nodes inside it,
+    // so the listeners on the document only see its host.
+    if (shadowRoot.mode === 'closed') {
+      addEventListeners(shadowRoot);
+    }
+  };
+
   addEventListeners(document);
+  document.addEventListener('keydown', onKeydown);
   injectStyles(document, layerName);
 }
